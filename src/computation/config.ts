@@ -228,13 +228,70 @@ export function computation_2026_mfj(amount: number): number {
   return 206_583.50 + (amount - 768_700) * 0.37;
 }
 
-// 2026 NY / NYC: PROVISIONAL - the 2026 IT-201-I rate schedules are not published yet, so the 2025
-// schedules are reused. NY's FY2026 budget cut the lower brackets for 2026; replace once published.
-export const computation_2026_ny = computation_2025_ny;
-export const computation_2026_ny_recapture = computation_2025_ny_recapture;
+// 2026 NY / NYC: IT-2105-I (2026) rate schedules (page 10) and tax computation worksheets 1-11 (pages 3-5).
+// The five lowest NYS brackets dropped 0.1 percentage point (3.90%-5.90%); NYC rates are unchanged.
+
+export function computation_2026_ny(amount: number): number {
+  if (amount <= 0) return 0;
+  if (amount <= 8_500) return amount * 0.039;
+  if (amount <= 11_700) return 332 + (amount - 8_500) * 0.044;
+  if (amount <= 13_900) return 473 + (amount - 11_700) * 0.0515;
+  if (amount <= 80_650) return 586 + (amount - 13_900) * 0.0540;
+  if (amount <= 215_400) return 4_191 + (amount - 80_650) * 0.059;
+  if (amount <= 1_077_550) return 12_141 + (amount - 215_400) * 0.0685;
+  if (amount <= 5_000_000) return 71_198 + (amount - 1_077_550) * 0.0965;
+  if (amount <= 25_000_000) return 449_714 + (amount - 5_000_000) * 0.1030;
+  return 2_509_714 + (amount - 25_000_000) * 0.1090;
+}
+
+export function computation_2026_ny_recapture(amount: number, gross: number, exact = false): number {
+  // IT-2105-I (2026) tax computation worksheets 7-11 (single and married filing separately)
+  if (gross <= 107_650) return 0;
+  if (gross > 25_000_000) return 0.1090 * amount - computation_2026_ny(amount);
+  if (amount <= 215_400) {
+    const tax = computation_2026_ny(amount);
+    if (gross >= 157_650) return 0.059 * amount - tax;
+    return (0.059 * amount - tax) * phaseInFraction((gross - 107_650) / 50_000, exact);
+  }
+  if (amount <= 1_077_550)
+    return 567 + 2_047 * phaseInFraction(Math.min(50_000, gross - 215_400) / 50_000, exact);
+  if (amount <= 5_000_000)
+    return 2_614 + 30_172 * phaseInFraction(Math.min(50_000, gross - 1_077_550) / 50_000, exact);
+  return 32_786 + 32_500 * phaseInFraction(Math.min(50_000, gross - 5_000_000) / 50_000, exact);
+}
+
+export function computation_2026_ny_mfj(amount: number): number {
+  if (amount <= 0) return 0;
+  if (amount <= 17_150) return amount * 0.039;
+  if (amount <= 23_600) return 669 + (amount - 17_150) * 0.044;
+  if (amount <= 27_900) return 953 + (amount - 23_600) * 0.0515;
+  if (amount <= 161_550) return 1_174 + (amount - 27_900) * 0.0540;
+  if (amount <= 323_200) return 8_391 + (amount - 161_550) * 0.059;
+  if (amount <= 2_155_350) return 17_928 + (amount - 323_200) * 0.0685;
+  if (amount <= 5_000_000) return 143_430 + (amount - 2_155_350) * 0.0965;
+  if (amount <= 25_000_000) return 417_939 + (amount - 5_000_000) * 0.1030;
+  return 2_477_939 + (amount - 25_000_000) * 0.1090;
+}
+
+export function computation_2026_ny_recapture_mfj(amount: number, gross: number, exact = false): number {
+  // IT-2105-I (2026) tax computation worksheets 1-6 (married filing jointly / qualifying surviving spouse)
+  if (gross <= 107_650) return 0;
+  if (gross > 25_000_000) return 0.1090 * amount - computation_2026_ny_mfj(amount);
+  if (amount <= 161_550) {
+    const tax = computation_2026_ny_mfj(amount);
+    if (gross >= 157_650) return 0.054 * amount - tax;
+    return (0.054 * amount - tax) * phaseInFraction((gross - 107_650) / 50_000, exact);
+  }
+  if (amount <= 323_200)
+    return 333 + 807 * phaseInFraction(Math.min(50_000, gross - 161_550) / 50_000, exact);
+  if (amount <= 2_155_350)
+    return 1_140 + 3_071 * phaseInFraction(Math.min(50_000, gross - 323_200) / 50_000, exact);
+  if (amount <= 5_000_000)
+    return 4_211 + 60_350 * phaseInFraction(Math.min(50_000, gross - 2_155_350) / 50_000, exact);
+  return 64_561 + 32_500 * phaseInFraction(Math.min(50_000, gross - 5_000_000) / 50_000, exact);
+}
+
 export const computation_2026_nyc = computation_2025_nyc;
-export const computation_2026_ny_mfj = computation_2025_ny_mfj;
-export const computation_2026_ny_recapture_mfj = computation_2025_ny_recapture_mfj;
 export const computation_2026_nyc_mfj = computation_2025_nyc_mfj;
 
 // ===================== CONFIGS =====================
@@ -362,9 +419,10 @@ export const CONFIG_2025: TaxConfig = {
 
 /**
  * 2026: federal amounts from Rev. Proc. 2025-32 (incl. OBBBA amendments), HSA from Rev. Proc. 2025-19,
- * SALT from IRC 164(b)(7). New OBBBA rules: AMT exemption phaseout at 50%, non-itemizer charitable
- * deduction, 0.5% AGI floor on itemized charitable gifts, IRC 68 2/37 limitation.
- * PROVISIONAL: forms not final (2025 field names), NY/NYC values are 2025 placeholders.
+ * SALT from IRC 164(b)(7), NYS/NYC rate schedules and recapture worksheets from IT-2105-I (2026).
+ * New OBBBA rules: AMT exemption phaseout at 50%, non-itemizer charitable deduction, 0.5% AGI floor on
+ * itemized charitable gifts, IRC 68 2/37 limitation.
+ * PROVISIONAL: forms not final (2025 field names), IT-196 threshold/rules are 2025 placeholders.
  */
 export const CONFIG_2026: TaxConfig = {
   year: '2026',
@@ -397,7 +455,7 @@ export const CONFIG_2026: TaxConfig = {
   social_security_max_withholding: 11_439.00,  // 6.2% of the $184,500 wage base, per person
   additional_medicare_threshold: 200_000,
   niit_threshold: 200_000,
-  // NY / NYC: PROVISIONAL 2025 values until the 2026 IT-201-I / IT-196-I are published
+  // NY / NYC: IT-2105-I (2026); ny_itemized_deduction_threshold is provisional (2025) until IT-196-I is published
   ny_standard_deduction: 8_000,
   ny_itemized_deduction_threshold: 340_700,
   ny_itemized_adjustment_start: 100_000,
@@ -424,7 +482,7 @@ export const CONFIG_2026: TaxConfig = {
       additional_medicare_threshold: 250_000,
       niit_threshold: 250_000,
       ...SCHEDULE_1A_MFJ,
-      ...NY_MFJ_2025,  // PROVISIONAL
+      ...NY_MFJ_2025,  // IT-2105-I (2026) values match; ny_itemized_deduction_threshold provisional
       fed_brackets: [24_800, 100_800, 211_400, 403_550, 512_450, 768_700],
     },
   },

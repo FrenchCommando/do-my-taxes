@@ -188,8 +188,8 @@ describe('marginal rate segments', () => {
     input.Charitable = [];
     // the NYC schedule's rounded base amount makes a $0.45 jump at $90,000: not a cliff in whole dollars
     expect(knotAt(input, 6_051)).toBe('NYC bracket at taxable $90,000');
-    // NY recapture worksheet 2 starts at taxable $161,550 (IT-201-I): $333 + $807 x 32.1% - $332.25 = $260
-    expect(knotAt(input, 77_601)).toContain('cliff: tax +$260');
+    // NY recapture worksheet 2 starts at taxable $161,550 (IT-2105-I 2026): $333 + $807 x 32.1% - $332.60 = $259
+    expect(knotAt(input, 77_601)).toContain('cliff: tax +$259');
   });
 
   it('collapses Schedule 1-A stepped phaseouts and keeps a cliff from another rule a dollar away', () => {
