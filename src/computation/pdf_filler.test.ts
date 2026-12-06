@@ -12,9 +12,6 @@ async function load(formKey: string) {
   return { pdfDoc, keys, slots: widgetSlots(pdfDoc, pdfDoc.getForm().getFields()) };
 }
 
-// malformed lines in taxes1040's .keys (annotation 'Line', type '9_box'); never filled by the computation
-const KNOWN_MALFORMED: Record<string, string[]> = { 'ny/it201_fill_in': ['9_box', '10_box'] };
-
 const formKeys = ['Federal', 'ny'].flatMap(folder => readdirSync(join(FORMS_DIR, folder))
   .filter(file => file.endsWith('.keys'))
   .map(file => `${folder}/${file.replace('.keys', '')}`));
@@ -25,7 +22,7 @@ describe('.keys files match the blank PDFs', () => {
       const { keys, slots } = await load(formKey);
       const slotKeys = new Set(slots.map(slot => slot.key));
       const missing = [...keys.values()].filter(entry => !slotKeys.has(parseAnnotKey(entry.annotName)));
-      expect(missing.map(entry => entry.humanName)).toEqual(KNOWN_MALFORMED[formKey] ?? []);
+      expect(missing.map(entry => entry.humanName)).toEqual([]);
     });
   }
 
