@@ -14,6 +14,8 @@ import type {
   Trade,
   Spouse,
   VehicleLoan,
+  Dependent,
+  AmtAdjustments,
 } from '../types/input';
 import {
   createDefaultInput,
@@ -25,6 +27,7 @@ import {
   createEmptyCharitable,
   createEmptyOther,
   createEmptyVehicleLoan,
+  createEmptyDependent,
   normalizeInput,
 } from '../types/input';
 import type { FillTaxesResult } from '../computation/fill_taxes';
@@ -38,6 +41,12 @@ interface TaxStore {
 
   setField: <K extends keyof TaxInput>(key: K, value: TaxInput[K]) => void;
   updateSpouse: (data: Partial<Spouse>) => void;
+  updateAmtAdjustments: (data: Partial<AmtAdjustments>) => void;
+
+  // Dependents
+  addDependent: () => void;
+  updateDependent: (id: string, data: Partial<Dependent>) => void;
+  removeDependent: (id: string) => void;
 
   // Schedule 1-A vehicle loans
   addVehicleLoan: () => void;
@@ -112,6 +121,17 @@ export const useTaxStore = create<TaxStore>()(
         })),
       updateSpouse: (data) =>
         set((s) => ({ input: { ...s.input, spouse: { ...s.input.spouse, ...data } } })),
+      updateAmtAdjustments: (data) =>
+        set((s) => ({ input: { ...s.input, amt_adjustments: { ...s.input.amt_adjustments, ...data } } })),
+
+      addDependent: () =>
+        set((s) => ({ input: { ...s.input, dependents: [...s.input.dependents, createEmptyDependent()] } })),
+      updateDependent: (id, data) =>
+        set((s) => ({
+          input: { ...s.input, dependents: s.input.dependents.map((dep) => (dep.id === id ? { ...dep, ...data } : dep)) },
+        })),
+      removeDependent: (id) =>
+        set((s) => ({ input: { ...s.input, dependents: s.input.dependents.filter((dep) => dep.id !== id) } })),
 
       addVehicleLoan: () =>
         set((s) => ({ input: { ...s.input, vehicle_loans: [...s.input.vehicle_loans, createEmptyVehicleLoan()] } })),
@@ -314,7 +334,7 @@ export const useTaxStore = create<TaxStore>()(
     }),
     {
       name: 'tax-input-storage',
-      version: 4,
+      version: 5,
       // only the input is persisted; results are recomputed on demand
       partialize: (s) => ({ input: s.input }),
       // v3 added MFJ / 2026 / Schedule 1-A / HSA fields, v4 1099-R / 1099-G: keep the user's data, fill in the new fields

@@ -3,12 +3,12 @@
 
 import {
   k_1040, k_1040s1, k_1040s1a, k_1040s2, k_1040s3, k_1040sa, k_1040sb, k_1040sd,
-  k_6251, k_6781, k_8889, k_8949, k_8959, k_8960, k_1116,
+  k_6251, k_6781, k_8606, k_8889, k_8949, k_8959, k_8960, k_1116,
   k_it201, k_it196,
-  w_qualified_dividends_and_capital_gains, w_itemized_limitation,
+  w_qualified_dividends_and_capital_gains, w_child_tax_credit_dependents, w_itemized_limitation,
   w_mortgage_interest_deduction, w_salt_deduction, w_capital_loss_carryover,
   w_ny_line40_itemized_deductions, w_ny_line41_itemized_deductions_subtractions,
-  w_ny_line46_itemized_deduction_adjustments,
+  w_ny_line46_itemized_deduction_adjustments, w_schedule_b_1116,
 } from './form_names';
 import { resolveConfig } from './config';
 import type { FieldMap, FilingStatus, TaxConfig } from './config';
@@ -30,14 +30,81 @@ export function bankersRound(value: number, decimals = 0): number {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type D = Record<string, any>;
 export type FormsState = Record<string, D | D[]>;
-export type Worksheets = Record<string, number[]>;
+export type Worksheets = Record<string, number[] | D>;
 export type SummaryInfo = Record<string, number | boolean | string>;
+
+interface FtcCarryoverBucket {
+  Year: number;
+  Amount: number;
+}
 
 interface PriorYear {
   taxable_income: number;
   schedule_d_net_short_term: number;
   schedule_d_net_long_term: number;
   schedule_d_loss_deduction: number;
+  foreign_tax_credit_carryforward?: number;
+  foreign_tax_carryovers?: FtcCarryoverBucket[];
+  ira_basis?: number;
+  charitable_carryover?: number;
+}
+
+const FILING_STATUS_BOXES: Record<FilingStatus, string> = {
+  single: 'single',
+  married_filing_jointly: 'married_filling_jointly',
+  married_filing_separately: 'married_filling_separately',
+  head_of_household: 'head_of_household',
+};
+
+const AMT_ADJUSTMENT_ALIASES: Record<string, string> = {
+  tax_refund: '2b',
+  investment_interest: '2c',
+  depletion: '2d',
+  net_operating_loss: '2e',
+  amt_net_operating_loss: '2f',
+  private_activity_bond_interest: '2g',
+  qsbs: '2h',
+  iso_spread: '2i',
+  estates_and_trusts: '2j',
+  disposition_of_property: '2k',
+  depreciation: '2l',
+  passive_activities: '2m',
+  loss_limitations: '2n',
+  circulation_costs: '2o',
+  long_term_contracts: '2p',
+  mining_costs: '2q',
+  research_and_experimental: '2r',
+  installment_sales: '2s',
+  intangible_drilling_costs: '2t',
+  other: '3',
+};
+const AMT_ADJUSTMENT_LINES = new Set([...'bcdefghijklmnopqrst'.split('').map(c => `2${c}`), '3']);
+
+function parseAmtAdjustments(d: D): Record<string, number> {
+  const raw: D = d['amt_adjustments'] || {};
+  const result: Record<string, number> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (!value) continue;
+    const line = AMT_ADJUSTMENT_ALIASES[key] ?? key;
+    if (AMT_ADJUSTMENT_LINES.has(line)) {
+      result[line] = (result[line] || 0) + Number(value);
+    }
+  }
+  return result;
+}
+
+function loadForeignTaxCarryovers(d: D, year: string): FtcCarryoverBucket[] {
+  const taxYear = parseInt(year, 10);
+  const priorYear: PriorYear | undefined = d['prior_year'] || undefined;
+  const buckets = priorYear?.foreign_tax_carryovers;
+  if (Array.isArray(buckets)) {
+    return [...buckets]
+      .map(b => ({ Year: Number(b.Year), Amount: Number(b.Amount) }))
+      .filter(b => b.Amount > 0 && taxYear - b.Year > 0 && taxYear - b.Year <= 10)
+      .sort((a, b) => a.Year - b.Year);
+  }
+  const scalar = Number(d['foreign_tax_credit_carryover'] ?? priorYear?.foreign_tax_credit_carryforward ?? 0);
+  return scalar > 0 ? [{ Year: taxYear - 1, Amount: scalar }] : [];
 }
 
 type TradeTotals = { Proceeds: number; Cost: number; Adjustment: number; Gain: number };
@@ -129,13 +196,20 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
   const medicareTax = sumW2('Medicare_tax');
   const medicareWages = sumW2('Medicare_wages');
   // Form 1099-R entries: GrossDistribution (box 1), TaxableAmount (box 2a), Federal_tax / State_tax / Local_tax
-  // (boxes 4, 14, 17), DistributionCode (box 7), IRA (box 7 IRA/SEP/SIMPLE checked), Payer, Owner.
-  // Box 2a is used as reported: Form 8606 (IRA basis, pro-rata rule) is not implemented
+  // (boxes 4, 14, 17), DistributionCode (box 7), IRA (box 7 IRA/SEP/SIMPLE checked), RothConversion (bool), Payer, Owner.
   const retirementDistributions: D[] = d['1099R'] || [];
   const sumEntries = (entries: D[], key: string) => entries.reduce((total, entry) => total + (entry[key] || 0), 0);
   const retirementFederalTax = sumEntries(retirementDistributions, 'Federal_tax');
-  if (retirementDistributions.some(entry => entry['IRA'])) {
-    console.warn('1099-R from an IRA: box 2a taxable amount used as is, Form 8606 is not computed');
+  const iraNondeductibleContributions = Number(d['ira_nondeductible_contributions'] || 0);
+  const iraPriorBasis = Number(d['ira_prior_basis'] ?? priorYear?.ira_basis ?? 0);
+  const iraContributionsNextYear = Number(d['ira_contributions_next_year'] || 0);
+  const iraYearEndValue = Number(d['ira_year_end_value'] || 0);
+  const hasForm8606 = iraNondeductibleContributions > 0
+    || iraPriorBasis > 0
+    || iraYearEndValue > 0
+    || retirementDistributions.some(entry => entry['IRA'] && entry['RothConversion']);
+  if (!hasForm8606 && retirementDistributions.some(entry => entry['IRA'])) {
+    console.warn('1099-R from an IRA without Form 8606 inputs: box 2a taxable amount used as reported');
   }
   // Form 1099-G entries: Unemployment (box 1), Federal_tax (box 4), State_tax (box 11), Payer, Owner
   const governmentPayments: D[] = d['1099G'] || [];
@@ -158,6 +232,15 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
   let capitalGains: number | null = null;
   let contract1256 = false;
   const foreignTax = entries1099.reduce((total, entry) => total + (entry['Foreign Tax Paid'] || 0), 0);
+  const ftcCarryoverBuckets = loadForeignTaxCarryovers(d, year);
+  const foreignTaxCarryover = ftcCarryoverBuckets.reduce((total, b) => total + b.Amount, 0);
+  let remainingFtcCarryovers: FtcCarryoverBucket[] = [...ftcCarryoverBuckets];
+  const dependents: D[] = Array.isArray(d['dependents']) ? d['dependents'] : [];
+  const isQualifyingChild = (dep: D): boolean => {
+    if ('child_tax_credit' in dep && dep['child_tax_credit'] !== undefined) return Boolean(dep['child_tax_credit']);
+    const birth: string = dep['birth_date'] || '';
+    return Boolean(birth) && birth > `${parseInt(year, 10) - 17}-12-31`;
+  };
 
   const emptyTotals = (): TradeTotals => ({ Proceeds: 0, Cost: 0, Adjustment: 0, Gain: 0 });
   const sumTrades: SumTrades = {
@@ -235,7 +318,7 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
   /** IRC 68 reduction applied to Schedule A line 17 (0 when not itemizing or before 2026). */
   function itemizedLimitationReduction(): number {
     if (!(k_1040sa in formsState) || !(w_itemized_limitation in worksheets)) return 0;
-    return worksheets[w_itemized_limitation][6];
+    return (worksheets[w_itemized_limitation] as number[])[6];
   }
 
   /** Schedule 3 line 11, figured separately for each spouse (W2 'Owner'). Withholding above the yearly
@@ -269,7 +352,7 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
 
   function buildForm1040() {
     const f = form(k_1040);
-    const filingStatusBox = marriedFilingJointly ? 'married_filling_jointly' : 'single';
+    const filingStatusBox = FILING_STATUS_BOXES[filingStatus];
     Object.assign(f, {
       [filingStatusBox]: true,
       self_first_name_initial: firstNameInitial(mainInfo.first_name, mainInfo.initial),
@@ -304,6 +387,30 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
       pushToDict(f, 'virtual_currency_n', true);
     }
 
+    if (dependents.length > 0) {
+      if (dependents.length > 4) f['more_than_four_dependents'] = true;
+      const splitDepName = Boolean(config.form_1040_split_dependent_name);
+      dependents.slice(0, 4).forEach((dep, index) => {
+        const idx = index + 1;
+        const isCtc = isQualifyingChild(dep);
+        if (splitDepName) {
+          f[`first_${idx}`] = dep['first_name'] ?? '';
+          f[`last_${idx}`] = dep['last_name'] ?? '';
+          f[`ssn_${idx}`] = dep['ssn'] ?? '';
+          f[`relationship_${idx}`] = dep['relationship'] ?? '';
+          f[`child_tax_credit_${idx}`] = isCtc;
+          f[`credit_other_dependents_${idx}`] = !isCtc;
+        } else {
+          f[`dependent_${idx}_first_last`] = `${dep['first_name'] ?? ''} ${dep['last_name'] ?? ''}`.trim();
+          f[`dependent_${idx}_ssn`] = dep['ssn'] ?? '';
+          f[`dependent_${idx}_relationship`] = dep['relationship'] ?? '';
+          f[`dependent_${idx}_child_tax_credit`] = isCtc;
+          f[`dependent_${idx}_credit_for_other_dependent`] = !isCtc;
+        }
+      });
+      summaryInfo[`${k_1040} Dependents`] = dependents.length;
+    }
+
     pushToDict(f, '1_a', wages);
     pushSum(f, '1_z', ['1_a', '1_b', '1_c', '1_d', '1_e', '1_f', '1_g', '1_h']);
 
@@ -333,12 +440,18 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
     // here they always go through Schedule D, and without gains line 7 is simply blank
     f['7_n'] = false;
 
-    // lines 4a/4b: IRA distributions; lines 5a/5b: pensions and annuities (401(k), 403(b), 457(b),
-    // including in-plan Roth rollovers)
+    // lines 4a/4b: IRA distributions (using Form 8606 pro-rata rule when applicable);
+    // lines 5a/5b: pensions and annuities (401(k), 403(b), 457(b), including in-plan Roth rollovers)
+    if (hasForm8606) buildForm8606();
     for (const [line, ira] of [['4', true], ['5', false]] as const) {
       const entries = retirementDistributions.filter(entry => Boolean(entry['IRA']) === ira);
       pushToDict(f, `${line}_a`, sumEntries(entries, 'GrossDistribution'));
-      pushToDict(f, `${line}_b`, sumEntries(entries, 'TaxableAmount'));
+      if (ira && hasForm8606) {
+        const f8606 = existing(k_8606);
+        pushToDict(f, '4_b', (f8606['15_c'] || 0) + (f8606['18'] || 0));
+      } else {
+        pushToDict(f, `${line}_b`, sumEntries(entries, 'TaxableAmount'));
+      }
       // box 1 on line 4c/5c: rollover (code G direct rollover, H designated Roth account to Roth IRA)
       if (entries.some(entry => /[GH]/.test(entry['DistributionCode'] ?? ''))) f[`${line}_c1`] = true;
     }
@@ -371,10 +484,12 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
 
     buildForm1040sa();
     const itemizedDeduction = existing(k_1040sa)['17'] || 0;
-    // 2026+: non-itemizers also deduct cash gifts (not to donor-advised funds) up to the limit
+    // 2026+: non-itemizers also deduct cash gifts (not non-cash, not donor-advised funds) up to the limit
     const charitableNonitemizer = Math.min(
       charitableNonitemizerLimit,
-      charitableGifts.filter(gift => !gift['DonorAdvisedFund']).reduce((total, gift) => total + (gift['Amount'] || 0), 0),
+      charitableGifts
+        .filter(gift => (gift['Type'] ?? 'cash') !== 'non_cash' && !gift['DonorAdvisedFund'])
+        .reduce((total, gift) => total + (gift['Amount'] || 0), 0),
     );
     if (itemizedDeduction > standardDeduction + charitableNonitemizer) {
       pushToDict(f, '12', itemizedDeduction);
@@ -408,7 +523,7 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
     summaryInfo[`${k_1040} 16 Tax`] = f['16'];
 
     // Schedule 3 first: Form 6251 line 10 subtracts the foreign tax credit (Schedule 3 line 1)
-    if (foreignTax > 0 || excessSocialSecurity > 0) buildForm1040s3();  // fills 20 and 31
+    if (foreignTax > 0 || foreignTaxCarryover > 0 || excessSocialSecurity > 0) buildForm1040s3();  // fills 20 and 31
 
     buildForm1040s2();  // fills 17 and 23
     if ((existing(k_1040s2)['3'] || 0) === 0 && (existing(k_1040s2)['21'] || 0) === 0) {
@@ -416,7 +531,45 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
     }
 
     pushSum(f, '18', ['16', '17']);
-    pushToDict(f, '19', 0);  // child tax credit
+    // Line 19: Child Tax Credit & Credit for Other Dependents (Schedule 8812)
+    let actc = 0;
+    if (dependents.length > 0) {
+      const numCtc = dependents.filter(isQualifyingChild).length;
+      const numOdc = dependents.length - numCtc;
+      const initialCredit = numCtc * (config.ctc_amount ?? 2_000) + numOdc * (config.odc_amount ?? 500);
+      const excessMagi = Math.max(0, (f['11'] || 0) - (config.ctc_phaseout_start ?? 200_000));
+      const phaseoutSteps = excessMagi > 0 ? Math.ceil(excessMagi / 1_000) : 0;
+      const phaseout = phaseoutSteps * 50;
+      const creditAfterPhaseout = Math.max(0, initialCredit - phaseout);
+      const taxLimit = Math.max(0, (f['18'] || 0) - (f['20'] || 0));
+      const ctcNonrefundable = Math.min(creditAfterPhaseout, taxLimit);
+      pushToDict(f, '19', ctcNonrefundable);
+      const remainingForActc = Math.max(0, creditAfterPhaseout - ctcNonrefundable);
+      if (numCtc > 0 && remainingForActc > 0) {
+        actc = Math.min(
+          remainingForActc,
+          numCtc * (config.ctc_refundable_max ?? 1_700),
+          rounded(0.15 * Math.max(0, wages - 2_500)),
+        );
+      }
+      worksheets[w_child_tax_credit_dependents] = {
+        qualifying_children: numCtc,
+        other_dependents: numOdc,
+        initial_credit: initialCredit,
+        phaseout,
+        credit_after_phaseout: creditAfterPhaseout,
+        nonrefundable_credit: ctcNonrefundable,
+        additional_child_tax_credit: actc,
+      };
+      if (ctcNonrefundable > 0) {
+        summaryInfo[`${k_1040} 19 Child tax credit / credit for other dependents`] = rounded(ctcNonrefundable);
+      }
+      if (actc > 0) {
+        summaryInfo[`${k_1040} 28 Additional child tax credit`] = rounded(actc);
+      }
+    } else {
+      pushToDict(f, '19', 0);  // child tax credit
+    }
     pushSum(f, '21', ['19', '20']);
     pushToDict(f, '22', Math.max(0, (f['18'] || 0) - (f['21'] || 0)));
 
@@ -434,7 +587,7 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
     pushToDict(f, '27_a', 0);  // Earned Income Credit
     pushToDict(f, '27_b', 0);  // Nontaxable combat pay election
     pushToDict(f, '27_c', 0);  // Prior year Earned Income
-    pushToDict(f, '28', 0);  // Additional child tax Credit
+    pushToDict(f, '28', actc);  // Additional child tax Credit
     pushToDict(f, '29', 0);  // American opportunity credit Form 8863, line 8
     pushToDict(f, '30', 0);  // Recovery rebate credit
     // line 31: Schedule 3 line 15, filled by Form1040s3
@@ -479,32 +632,38 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
     pushToDict(f, '3', f['1'] || 0);
     const magi = f['3'] || 0;
 
-    // Part II - No tax on tips
-    pushToDict(f, '4_c', d['qualified_tips'] || 0);
-    pushToDict(f, '5', d['qualified_tips_business'] || 0);
-    pushToDict(f, '6', (f['4_c'] || 0) + (f['5'] || 0));
-    if ('6' in f) {
-      pushToDict(f, '7', Math.min(f['6'], config.tips_deduction_max));
-      pushToDict(f, '8', magi);
-      pushToDict(f, '9', config.tips_overtime_phaseout_start);
-      pushToDict(f, '10', Math.max(0, magi - f['9']));
-      pushToDict(f, '11', Math.floor((f['10'] || 0) / 1_000));  // rounded down
-      pushToDict(f, '12', (f['11'] || 0) * 100);
-      pushToDict(f, '13', Math.max(0, (f['7'] || 0) - (f['12'] || 0)));
+    const allowMfsRestricted = filingStatus !== 'married_filing_separately';
+
+    // Part II - No tax on tips (disallowed for MFS)
+    if (allowMfsRestricted) {
+      pushToDict(f, '4_c', d['qualified_tips'] || 0);
+      pushToDict(f, '5', d['qualified_tips_business'] || 0);
+      pushToDict(f, '6', (f['4_c'] || 0) + (f['5'] || 0));
+      if ('6' in f) {
+        pushToDict(f, '7', Math.min(f['6'], config.tips_deduction_max));
+        pushToDict(f, '8', magi);
+        pushToDict(f, '9', config.tips_overtime_phaseout_start);
+        pushToDict(f, '10', Math.max(0, magi - f['9']));
+        pushToDict(f, '11', Math.floor((f['10'] || 0) / 1_000));  // rounded down
+        pushToDict(f, '12', (f['11'] || 0) * 100);
+        pushToDict(f, '13', Math.max(0, (f['7'] || 0) - (f['12'] || 0)));
+      }
     }
 
-    // Part III - No tax on overtime
-    pushToDict(f, '14_a', d['qualified_overtime'] || 0);
-    pushToDict(f, '14_b', d['qualified_overtime_1099'] || 0);
-    pushToDict(f, '14_c', (f['14_a'] || 0) + (f['14_b'] || 0));
-    if ('14_c' in f) {
-      pushToDict(f, '15', Math.min(f['14_c'], config.overtime_deduction_max));
-      pushToDict(f, '16', magi);
-      pushToDict(f, '17', config.tips_overtime_phaseout_start);
-      pushToDict(f, '18', Math.max(0, magi - f['17']));
-      pushToDict(f, '19', Math.floor((f['18'] || 0) / 1_000));
-      pushToDict(f, '20', (f['19'] || 0) * 100);
-      pushToDict(f, '21', Math.max(0, (f['15'] || 0) - (f['20'] || 0)));
+    // Part III - No tax on overtime (disallowed for MFS)
+    if (allowMfsRestricted) {
+      pushToDict(f, '14_a', d['qualified_overtime'] || 0);
+      pushToDict(f, '14_b', d['qualified_overtime_1099'] || 0);
+      pushToDict(f, '14_c', (f['14_a'] || 0) + (f['14_b'] || 0));
+      if ('14_c' in f) {
+        pushToDict(f, '15', Math.min(f['14_c'], config.overtime_deduction_max));
+        pushToDict(f, '16', magi);
+        pushToDict(f, '17', config.tips_overtime_phaseout_start);
+        pushToDict(f, '18', Math.max(0, magi - f['17']));
+        pushToDict(f, '19', Math.floor((f['18'] || 0) / 1_000));
+        pushToDict(f, '20', (f['19'] || 0) * 100);
+        pushToDict(f, '21', Math.max(0, (f['15'] || 0) - (f['20'] || 0)));
+      }
     }
 
     // Part IV - No tax on car loan interest
@@ -531,9 +690,9 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
       pushToDict(f, '30', Math.max(0, (f['24'] || 0) - (f['29'] || 0)));
     }
 
-    // Part V - Enhanced deduction for seniors (born before the cutoff, e.g. January 2, 1961 for 2025)
+    // Part V - Enhanced deduction for seniors (disallowed for MFS)
     const cutoff = config.senior_birth_cutoff;
-    const selfSenior = (d['birth_date'] || '9999-12-31') < cutoff;
+    const selfSenior = allowMfsRestricted && (d['birth_date'] || '9999-12-31') < cutoff;
     const spouseSenior = marriedFilingJointly && (spouse['birth_date'] || '9999-12-31') < cutoff;
     if (selfSenior || spouseSenior) {
       pushToDict(f, '31', magi);
@@ -622,31 +781,59 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
     // Passive category income (box c)
     f['c'] = true;
 
-    // Part I: foreign source income, only from 1099 entries that paid foreign tax
+    // Part I: foreign source income from 1099 entries that paid foreign tax (or marked ForeignSource)
     let foreignSourceDividends = 0;
+    let foreignSourceQualifiedDividends = 0;
     let foreignSourceInterest = 0;
+    let foreignSourceCapGainDist = 0;
     let foreignCountry: string | null = null;
     for (const entry of entries1099) {
-      if ((entry['Foreign Tax Paid'] || 0) > 0) {
+      if ((entry['Foreign Tax Paid'] || 0) > 0 || entry['ForeignSource']) {
         foreignSourceDividends += entry['Ordinary Dividends'] || 0;
+        foreignSourceQualifiedDividends += entry['Qualified Dividends'] || 0;
         foreignSourceInterest += entry['Interest'] || 0;
+        foreignSourceCapGainDist += entry['Capital Gain Distributions'] || 0;
         foreignCountry = entry['Foreign Country'] || foreignCountry;
       }
     }
-    const foreignSourceIncome = foreignSourceDividends + foreignSourceInterest;
+    let foreignSourceIncome = foreignSourceDividends + foreignSourceInterest + foreignSourceCapGainDist;
+    const foreignQdcg = foreignSourceQualifiedDividends + foreignSourceCapGainDist;
+
+    // Qualified Dividends and Capital Gain Adjustment (IRC 904(b)(2)(B), Form 1116 instructions)
+    const f1040 = existing(k_1040);
+    const taxableIncome = f1040['15'] || 0;
+    const qdcgWs = worksheets[w_qualified_dividends_and_capital_gains] as number[] | undefined;
+    const qdcgLine5 = qdcgWs ? qdcgWs[5] : taxableIncome;
+    const exceptionThreshold = config.fed_brackets[3];
+    const needsQdcgAdjustment = qdcgWs !== undefined
+      && (foreignQdcg >= 20_000 || qdcgLine5 > exceptionThreshold);
+    let taxableIncomeLine18 = taxableIncome;
+    if (needsQdcgAdjustment && qdcgWs) {
+      const worldAt0 = qdcgWs[9];
+      const worldAt15 = qdcgWs[17];
+      const worldAt20 = qdcgWs[20];
+      const foreignAt20 = Math.min(foreignQdcg, worldAt20);
+      const foreignAt15 = Math.min(foreignQdcg - foreignAt20, worldAt15);
+      const adjustedForeignQdcg = rounded(foreignAt20 * 0.5405 + foreignAt15 * 0.4054);
+      foreignSourceIncome = (foreignSourceIncome - foreignQdcg) + adjustedForeignQdcg;
+      taxableIncomeLine18 = Math.max(
+        0, rounded(taxableIncome - worldAt0 - worldAt15 * 0.5946 - worldAt20 * 0.4595),
+      );
+      summaryInfo[`${k_1116} 1a Foreign source income (QDCG adjusted)`] = rounded(foreignSourceIncome);
+      summaryInfo[`${k_1116} 18 Worldwide taxable income (QDCG adjusted)`] = taxableIncomeLine18;
+    }
+
     if (foreignCountry) f['i_a'] = foreignCountry;
     f['i_1a_source1'] = 'Dividends, Interest';
     pushToDict(f, 'i_1a_a', foreignSourceIncome);
     pushToDict(f, 'i_1a_total', foreignSourceIncome);
 
     // Line 3a: standard deduction or certain itemized deductions, apportioned by foreign / gross income
-    const f1040 = existing(k_1040);
     const grossIncome = f1040['9'] || 0;
     const apportionmentRatio = grossIncome > 0 ? rounded(foreignSourceIncome / grossIncome, 4) : 0;
     const deduction = f1040['12'] || 0;
     const line3a = grossIncome > 5000 ? rounded(deduction * apportionmentRatio, 2) : deduction;
     pushToDict(f, '2_a', line3a);
-    pushToDict(f, 'i_1a_a', foreignSourceIncome);
     pushToDict(f, '7_total', foreignSourceIncome - line3a);
 
     // Part II: foreign taxes paid ("Paid" method, box j)
@@ -657,18 +844,22 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
 
     // Part III: figuring the credit
     pushToDict(f, '9', foreignTax);
-    pushToDict(f, '11', foreignTax);
+    if (foreignTaxCarryover > 0) {
+      f['10_check'] = true;
+      pushToDict(f, '10_value', foreignTaxCarryover);
+    }
+    const totalForeignTaxAvailable = foreignTax + foreignTaxCarryover;
+    pushToDict(f, '11', totalForeignTaxAvailable);
     pushToDict(f, '13', 0);
-    pushToDict(f, '14', foreignTax);
+    pushToDict(f, '14', totalForeignTaxAvailable);
     pushToDict(f, '15', foreignSourceIncome - line3a);
     pushToDict(f, '17', Math.max(0, f['15'] || 0));
 
-    const taxableIncome = f1040['15'] || 0;
-    pushToDict(f, '18', taxableIncome);
+    pushToDict(f, '18', taxableIncomeLine18);
 
     let limitationFraction = 0;
-    if (taxableIncome > 0) {
-      limitationFraction = Math.min(rounded((f['17'] || 0) / taxableIncome, 4), 1.0);
+    if (taxableIncomeLine18 > 0) {
+      limitationFraction = Math.min(rounded((f['17'] || 0) / taxableIncomeLine18, 4), 1.0);
     }
     pushToDict(f, '19', limitationFraction, 4);
 
@@ -681,6 +872,29 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
     const credit = Math.min(f['14'] || 0, f['23'] || 0);
     pushToDict(f, '24', credit);
 
+    // Schedule B (Form 1116) FIFO carryover tracking
+    let excessLimitation = Math.max(0, maxCredit - foreignTax);
+    const newBuckets: FtcCarryoverBucket[] = [];
+    let carryoverUsed = 0;
+    for (const bucket of ftcCarryoverBuckets) {
+      const used = Math.min(bucket.Amount, excessLimitation);
+      carryoverUsed += used;
+      excessLimitation -= used;
+      const leftover = rounded(bucket.Amount - used);
+      if (leftover > 0) newBuckets.push({ Year: bucket.Year, Amount: leftover });
+    }
+    const unusedCurrent = Math.max(0, rounded(foreignTax - maxCredit));
+    if (unusedCurrent > 0) newBuckets.push({ Year: parseInt(year, 10), Amount: unusedCurrent });
+    remainingFtcCarryovers = newBuckets;
+    if (foreignTaxCarryover > 0 || unusedCurrent > 0) {
+      worksheets[w_schedule_b_1116] = {
+        prior_carryovers: ftcCarryoverBuckets,
+        carryover_used: rounded(carryoverUsed),
+        current_year_excess: unusedCurrent,
+        carryforward_buckets: newBuckets,
+      };
+    }
+
     // Part IV: summary (only one Form 1116)
     pushToDict(f, '25', credit);
     pushToDict(f, '32', credit);
@@ -691,8 +905,12 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
     summaryInfo[`${k_1116} 19 Limitation fraction`] = limitationFraction;
     summaryInfo[`${k_1116} 21 Maximum credit`] = maxCredit;
     summaryInfo[`${k_1116} 24 Foreign tax credit`] = credit;
-    if (credit < foreignTax) {
-      summaryInfo[`${k_1116} Excess foreign tax (carryforward)`] = foreignTax - credit;
+    if (foreignTaxCarryover > 0) {
+      summaryInfo[`${k_1116} 10 Foreign tax credit carryover`] = rounded(foreignTaxCarryover);
+    }
+    const totalCarryforward = newBuckets.reduce((total, b) => total + b.Amount, 0);
+    if (totalCarryforward > 0) {
+      summaryInfo[`${k_1116} Excess foreign tax (carryforward)`] = rounded(totalCarryforward);
     }
     return credit;
   }
@@ -701,7 +919,7 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
     const f = form(k_1040s3);
     pushNameSsn(f);
     // Part I - Nonrefundable credits
-    if (foreignTax > 0) pushToDict(f, '1', buildForm1116());
+    if (foreignTax > 0 || foreignTaxCarryover > 0) pushToDict(f, '1', buildForm1116());
     pushToDict(f, '8', ['1', '2', '3', '4', '5', '7'].reduce((total, key) => total + (f[key] || 0), 0));
     pushToDict(form(k_1040, true), '20', f['8'] || 0);
     // Part II - Other payments and refundable credits
@@ -740,8 +958,16 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
     pushSum(f, '10', ['8_e', '9']);
 
     // charity (Schedule A lines 11-14): 11 cash, 12 other than cash, 13 carryover
-    const charitableCash = charitableGifts.reduce((total, gift) => total + (gift['Amount'] || 0), 0);
+    const charitableCash = charitableGifts
+      .filter(gift => (gift['Type'] ?? 'cash') !== 'non_cash')
+      .reduce((total, gift) => total + (gift['Amount'] || 0), 0);
+    const charitableNonCash = charitableGifts
+      .filter(gift => (gift['Type'] ?? 'cash') === 'non_cash')
+      .reduce((total, gift) => total + (gift['Amount'] || 0), 0);
+    const charitableCarryover = Number(d['charitable_carryover'] ?? priorYear?.charitable_carryover ?? 0);
     pushToDict(f, '11', charitableCash);
+    pushToDict(f, '12', charitableNonCash);
+    pushToDict(f, '13', charitableCarryover);
     pushSum(f, '14', ['11', '12', '13']);
     if (charitableAgiFloorRate && f['14'] > 0) {
       // 2026+: gifts count only above 0.5% of AGI (contribution base)
@@ -895,6 +1121,18 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
     } else {
       pushToDict(f, '2a_value', f1040['12'] || 0);
     }
+    // Lines 2b-2t, 3: other AMT preference items (ISO spread on 2i, private activity bond interest on 2g, etc.)
+    let amtAdjustmentsTotal = 0;
+    for (const [lineKey, amount] of Object.entries(parseAmtAdjustments(d))) {
+      pushToDict(f, `${lineKey}_value`, amount);
+      amtAdjustmentsTotal += amount;
+    }
+    if ('2i_value' in f) {
+      summaryInfo[`${k_6251} 2i Incentive stock options (ISO spread)`] = f['2i_value'];
+    }
+    if (amtAdjustmentsTotal !== 0) {
+      summaryInfo[`${k_6251} Other AMT adjustments (lines 2b-3)`] = rounded(amtAdjustmentsTotal);
+    }
     // IRC 68 itemized limitation (2026+) doesn't apply for AMT (IRC 56(b)(1)(F)): subtract it back.
     // PROVISIONAL key until the final 2026 Form 6251 line is known.
     const itemizedLimitation = itemizedLimitationReduction();
@@ -1026,6 +1264,64 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
     pushSum(f, '7', ['5', '6']);
     pushToDict(f, '8', rounded((f['7'] || 0) * 0.4));
     pushToDict(f, '9', rounded((f['7'] || 0) * 0.6));
+  }
+
+  function buildForm8606() {
+    const f = form(k_8606);
+    pushNameSsn(f);
+
+    // Part I - Nondeductible Contributions to Traditional IRAs and Distributions
+    pushToDict(f, '1', iraNondeductibleContributions);
+    pushToDict(f, '2', iraPriorBasis);
+    const totalBasis = (f['1'] || 0) + (f['2'] || 0);
+    pushToDict(f, '3', totalBasis);
+
+    const iraEntries = retirementDistributions.filter(entry => entry['IRA']);
+    const line7 = sumEntries(iraEntries.filter(entry => !entry['RothConversion']), 'GrossDistribution');
+    const line8 = sumEntries(iraEntries.filter(entry => entry['RothConversion']), 'GrossDistribution');
+
+    if (line7 === 0 && line8 === 0) {
+      pushToDict(f, '14', totalBasis);
+      if ('14' in f) summaryInfo[`${k_8606} 14 Total IRA basis (carryforward)`] = f['14'];
+      return;
+    }
+
+    pushToDict(f, '4', iraContributionsNextYear);
+    const line5 = Math.max(0, totalBasis - (f['4'] || 0));
+    pushToDict(f, '5', line5);
+    pushToDict(f, '6', iraYearEndValue);
+    pushToDict(f, '7', line7);
+    pushToDict(f, '8', line8);
+    const line9 = (f['6'] || 0) + (f['7'] || 0) + (f['8'] || 0);
+    pushToDict(f, '9', line9);
+
+    const proRata = line9 > 0 ? Math.min(1.0, rounded(line5 / line9, 5)) : 0;
+    pushToDict(f, '10', proRata, 5);
+    const line11 = rounded(line8 * proRata);
+    const line12 = rounded(line7 * proRata);
+    const line13 = line11 + line12;
+    const line14 = Math.max(0, totalBasis - line13);
+    pushToDict(f, '11', line11);
+    pushToDict(f, '12', line12);
+    pushToDict(f, '13', line13);
+    pushToDict(f, '14', line14);
+
+    const line15a = Math.max(0, line7 - line12);
+    pushToDict(f, '15_a', line15a);
+    pushToDict(f, '15_c', line15a);
+
+    // Part II - Conversions from Traditional, SEP, or SIMPLE IRAs to Roth IRAs
+    if (line8 > 0) {
+      pushToDict(f, '16', line8);
+      pushToDict(f, '17', line11);
+      const line18 = Math.max(0, line8 - line11);
+      pushToDict(f, '18', line18);
+      summaryInfo[`${k_8606} 18 Taxable Roth IRA conversion`] = line18;
+    }
+
+    summaryInfo[`${k_8606} 10 Nontaxable pro-rata ratio`] = proRata;
+    if (line14 > 0) summaryInfo[`${k_8606} 14 Total IRA basis (carryforward)`] = line14;
+    if (line15a > 0) summaryInfo[`${k_8606} 15c Taxable IRA distributions`] = line15a;
   }
 
   function buildForm8889() {
@@ -1406,8 +1702,31 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
     pushToDict(f, '3', f1040['3_b'] || 0);
     pushToDict(f, '7', f1040['7_value'] || 0);
     pushToDict(f, '9', f1040['4_b'] || 0);  // taxable IRA distributions
-    // line 10: taxable pensions and annuities; the line 29 exclusion (age 59 1/2) is not implemented
-    pushToDict(f, '10', f1040['5_b'] || 0);
+    pushToDict(f, '10', f1040['5_b'] || 0);  // taxable pensions and annuities
+    // line 29: NY pension and annuity income exclusion (up to $20,000 per eligible person age 59 1/2+)
+    const cutoff59Half = `${parseInt(year, 10) - 59}-06-30`;
+    const eligibleOwners = new Set<string>();
+    if ((d['birth_date'] || '9999-12-31') <= cutoff59Half) eligibleOwners.add('self');
+    if (marriedFilingJointly && (spouse['birth_date'] || '9999-12-31') <= cutoff59Half) eligibleOwners.add('spouse');
+    if (eligibleOwners.size > 0 && retirementDistributions.length > 0) {
+      const taxableByOwner: Record<string, number> = {};
+      const iraGrossTotal = sumEntries(retirementDistributions.filter(entry => entry['IRA']), 'GrossDistribution');
+      const iraTaxableTotal = f1040['4_b'] || 0;
+      for (const entry of retirementDistributions) {
+        const owner: string = entry['Owner'] ?? 'self';
+        if (!eligibleOwners.has(owner)) continue;
+        const amt = entry['IRA'] && hasForm8606 && iraGrossTotal > 0
+          ? iraTaxableTotal * (entry['GrossDistribution'] / iraGrossTotal)
+          : (entry['TaxableAmount'] || 0);
+        taxableByOwner[owner] = (taxableByOwner[owner] || 0) + amt;
+      }
+      const pensionExclusion = Object.values(taxableByOwner)
+        .reduce((total, amt) => total + Math.min(20_000, amt), 0);
+      pushToDict(f, '29', pensionExclusion);
+      if (pensionExclusion > 0) {
+        summaryInfo[`${k_it201} 29 Pension and annuity income exclusion`] = rounded(pensionExclusion);
+      }
+    }
     pushToDict(f, '14', unemployment);
     // line 16: other income = federal Schedule 1 additional income (1040 line 8) not reported on line 14,
     // e.g. taxable HSA
@@ -1444,8 +1763,11 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
       delete formsState[k_it196];
     }
     if ('34' in f) summaryInfo[`${k_it201} 34 Standard/Itemized deduction`] = f['34'];
-    pushToDict(f, '35', (f['33'] || 0) - (f['34'] || 0));
-    pushToDict(f, '37', (f['35'] || 0) - (f['36'] || 0));
+    pushToDict(f, '35', Math.max(0, (f['33'] || 0) - (f['34'] || 0)));
+    const nyExemptions = 1_000 * dependents.length;
+    pushToDict(f, '36', nyExemptions);
+    if (nyExemptions > 0) summaryInfo[`${k_it201} 36 Dependent exemptions`] = nyExemptions;
+    pushToDict(f, '37', Math.max(0, (f['35'] || 0) - (f['36'] || 0)));
     if ('37' in f) summaryInfo[`${k_it201} 37 Taxable income`] = f['37'];
     pushSum(f, '38', ['37']);
     const computedTaxNY = computation_ny(f['38'] || 0);
@@ -1528,7 +1850,7 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
 
     // interest: NY uses pre-TCJA $1M mortgage limit, not federal $750k
     if (w_mortgage_interest_deduction in worksheets) {
-      const mortgage = worksheets[w_mortgage_interest_deduction];
+      const mortgage = worksheets[w_mortgage_interest_deduction] as number[];
       if (mortgage[12] <= config.ny_mortgage_limit) {
         pushToDict(f, '10', mortgage[13]);
       } else {
@@ -1538,7 +1860,16 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
     pushSum(f, '15', ['10', '11', '12', '14']);
 
     // gifts (IT-196 lines 16-19): 16 cash, 17 other than cash, 18 carryover
-    pushToDict(f, '16_value', charitableGifts.reduce((total, gift) => total + (gift['Amount'] || 0), 0));
+    const nyCharitableCash = charitableGifts
+      .filter(gift => (gift['Type'] ?? 'cash') !== 'non_cash')
+      .reduce((total, gift) => total + (gift['Amount'] || 0), 0);
+    const nyCharitableNonCash = charitableGifts
+      .filter(gift => (gift['Type'] ?? 'cash') === 'non_cash')
+      .reduce((total, gift) => total + (gift['Amount'] || 0), 0);
+    const nyCharitableCarryover = Number(d['charitable_carryover'] ?? priorYear?.charitable_carryover ?? 0);
+    pushToDict(f, '16_value', nyCharitableCash);
+    pushToDict(f, '17', nyCharitableNonCash);
+    pushToDict(f, '18', nyCharitableCarryover);
     pushSum(f, '19', ['16_value', '17', '18']);
 
     buildNYLine40Worksheet();
@@ -1602,7 +1933,7 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
       return;
     }
     // no reduction was applied in Line 40 worksheet (line1 <= line2)
-    const line40 = worksheets[w_ny_line40_itemized_deductions];
+    const line40 = worksheets[w_ny_line40_itemized_deductions] as number[];
     if (line40[1] <= line40[2]) {
       pushToDict(it196, '41', taxesSubtracted);
       return;
@@ -1654,17 +1985,24 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
   buildForm1040();
   buildFormIT201();
 
-  // Foreign tax credit carryforward (Form 1116: tax paid minus credit allowed)
-  const foreignTaxCredit = existing(k_1040s3)['1'] || 0;
-  const foreignTaxCarryforward = Math.max(0, bankersRound(foreignTax - foreignTaxCredit));
+  // Foreign tax credit carryforward (Form 1116 Schedule B remaining buckets)
+  const foreignTaxCarryforward = Math.max(
+    0, bankersRound(remainingFtcCarryovers.reduce((total, b) => total + b.Amount, 0)),
+  );
 
-  const carryover = {
+  const carryover: D = {
     taxable_income: existing(k_1040)['15'] || 0,
     schedule_d_net_short_term: existing(k_1040sd)['7'] || 0,
     schedule_d_net_long_term: existing(k_1040sd)['15'] || 0,
     schedule_d_loss_deduction: existing(k_1040sd)['21'] || 0,
     foreign_tax_credit_carryforward: foreignTaxCarryforward,
   };
+  if (remainingFtcCarryovers.length > 0) {
+    carryover['foreign_tax_carryovers'] = remainingFtcCarryovers;
+  }
+  if (k_8606 in formsState && (existing(k_8606)['14'] || 0) > 0) {
+    carryover['ira_basis'] = bankersRound(existing(k_8606)['14']);
+  }
 
   if (config.field_maps) applyFieldMaps(formsState, config.field_maps);
 

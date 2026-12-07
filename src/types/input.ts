@@ -63,7 +63,7 @@ export interface Entry1099 {
   'Other Description': string;
 }
 
-/** Form 1099-R. Box 2a is used as reported: Form 8606 (IRA basis, pro-rata rule) is not implemented. */
+/** Form 1099-R (retirement distributions / Roth conversions). */
 export interface Entry1099R {
   id: string; // UI-only
   Payer: string;
@@ -72,6 +72,7 @@ export interface Entry1099R {
   TaxableAmount: number; // box 2a
   DistributionCode: string; // box 7 (G direct rollover / in-plan Roth rollover, H Roth account to Roth IRA)
   IRA: boolean; // box 7 IRA/SEP/SIMPLE: lines 4a/4b instead of 5a/5b
+  RothConversion: boolean; // conversion from traditional/SEP/SIMPLE IRA to Roth IRA (Form 8606 Part II)
   Federal_tax: number; // box 4
   State_tax: number; // box 14
   Local_tax: number; // box 17
@@ -111,11 +112,29 @@ export interface EstimatedIncomeTax {
   State: EstimatedPayment[];
 }
 
+export type CharitableType = 'cash' | 'non_cash';
+
 export interface CharitableContribution {
   id: string; // UI-only
   Entity: string;
   Amount: number;
+  Type: CharitableType; // 'cash' (Schedule A line 11) or 'non_cash' (Schedule A line 12)
   DonorAdvisedFund: boolean; // 2026 non-itemizer deduction excludes gifts to donor-advised funds
+}
+
+export interface Dependent {
+  id: string; // UI-only
+  first_name: string;
+  last_name: string;
+  ssn: string;
+  relationship: string;
+  birth_date: string; // YYYY-MM-DD (under 17 -> Child Tax Credit; otherwise Credit for Other Dependents)
+}
+
+export interface AmtAdjustments {
+  iso_spread: number; // Form 6251 line 2i
+  private_activity_bond_interest: number; // Form 6251 line 2g
+  other: number; // Form 6251 line 3
 }
 
 export interface VehicleLoan {
@@ -146,6 +165,9 @@ export interface PriorYear {
   schedule_d_net_short_term: number;
   schedule_d_net_long_term: number;
   schedule_d_loss_deduction: number;
+  foreign_tax_credit_carryforward?: number;
+  ira_basis?: number;
+  charitable_carryover?: number;
 }
 
 export type HsaCoverage = 'self' | 'family';
@@ -190,6 +212,13 @@ export interface TaxInput {
   qualified_overtime: number;
   qualified_overtime_1099: number;
   vehicle_loans: VehicleLoan[];
+  // Dependents, Form 8606 (IRA basis), charitable carryover, Form 6251 AMT adjustments
+  dependents: Dependent[];
+  charitable_carryover: number;
+  ira_nondeductible_contributions: number;
+  ira_prior_basis: number;
+  ira_year_end_value: number;
+  amt_adjustments: AmtAdjustments;
 }
 
 export function createEmptySpouse(): Spouse {
@@ -197,6 +226,14 @@ export function createEmptySpouse(): Spouse {
     first_name: '', initial: '', last_name: '', ssn: '', occupation: '',
     presidential_election: false, birth_date: '',
   };
+}
+
+export function createEmptyDependent(): Dependent {
+  return { id: crypto.randomUUID(), first_name: '', last_name: '', ssn: '', relationship: '', birth_date: '' };
+}
+
+export function createEmptyAmtAdjustments(): AmtAdjustments {
+  return { iso_spread: 0, private_activity_bond_interest: 0, other: 0 };
 }
 
 export function createEmptyVehicleLoan(): VehicleLoan {
@@ -220,6 +257,12 @@ export const DEFAULT_OPTIONAL_INPUT = {
   vehicle_loans: [] as VehicleLoan[],
   '1099R': [] as Entry1099R[],
   '1099G': [] as Entry1099G[],
+  dependents: [] as Dependent[],
+  charitable_carryover: 0,
+  ira_nondeductible_contributions: 0,
+  ira_prior_basis: 0,
+  ira_year_end_value: 0,
+  amt_adjustments: createEmptyAmtAdjustments(),
 };
 
 export function createEmptyW2(): W2Entry {
@@ -262,7 +305,7 @@ export function createEmpty1099R(): Entry1099R {
   return {
     id: crypto.randomUUID(),
     Payer: '', Owner: 'self',
-    GrossDistribution: 0, TaxableAmount: 0, DistributionCode: '', IRA: false,
+    GrossDistribution: 0, TaxableAmount: 0, DistributionCode: '', IRA: false, RothConversion: false,
     Federal_tax: 0, State_tax: 0, Local_tax: 0,
   };
 }
@@ -272,7 +315,7 @@ export function createEmpty1099G(): Entry1099G {
 }
 
 export function createEmptyCharitable(): CharitableContribution {
-  return { id: crypto.randomUUID(), Entity: '', Amount: 0, DonorAdvisedFund: false };
+  return { id: crypto.randomUUID(), Entity: '', Amount: 0, Type: 'cash', DonorAdvisedFund: false };
 }
 
 export function createEmptyOther(): OtherEntry {
@@ -377,7 +420,7 @@ export function createDefaultInput(): TaxInput {
       ],
     },
     Charitable: [
-      { id: crypto.randomUUID(), Entity: 'Brooklyn Botanic Garden', Amount: 152, DonorAdvisedFund: false },
+      { id: crypto.randomUUID(), Entity: 'Brooklyn Botanic Garden', Amount: 152, Type: 'cash', DonorAdvisedFund: false },
     ],
     Other: [
       { id: crypto.randomUUID(), PropertyTax: 2500, CoopStateTaxes: 10, DaysInNYC: 365 },
@@ -409,5 +452,9 @@ export function normalizeInput(raw: Partial<TaxInput>): TaxInput {
     Other: (raw.Other ?? []).map(other => ({ ...createEmptyOther(), ...other, id: other.id ?? crypto.randomUUID() })),
     EstimatedIncomeTax: { Federal: [], State: [], ...(raw.EstimatedIncomeTax ?? {}) },
     vehicle_loans: (raw.vehicle_loans ?? []).map(loan => ({ ...createEmptyVehicleLoan(), ...loan })),
+    dependents: Array.isArray(raw.dependents)
+      ? raw.dependents.map(dep => ({ ...createEmptyDependent(), ...dep, id: dep.id ?? crypto.randomUUID() }))
+      : [],
+    amt_adjustments: { ...createEmptyAmtAdjustments(), ...(raw.amt_adjustments ?? {}) },
   };
 }

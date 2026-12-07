@@ -51,6 +51,15 @@ export default function CarryoverSection() {
           <Grid size={{ xs: 6, sm: 3 }}>
             <NumberField label="Sched D Loss Deduction" value={py.schedule_d_loss_deduction} onChange={(v) => update({ schedule_d_loss_deduction: v })} fullWidth />
           </Grid>
+          <Grid size={{ xs: 6, sm: 4 }}>
+            <NumberField label="Foreign Tax Credit Carryover" value={py.foreign_tax_credit_carryforward ?? 0} onChange={(v) => update({ foreign_tax_credit_carryforward: v })} fullWidth />
+          </Grid>
+          <Grid size={{ xs: 6, sm: 4 }}>
+            <NumberField label="Prior-Year IRA Basis (8606)" value={py.ira_basis ?? 0} onChange={(v) => update({ ira_basis: v })} fullWidth />
+          </Grid>
+          <Grid size={{ xs: 6, sm: 4 }}>
+            <NumberField label="Charitable Carryover" value={py.charitable_carryover ?? 0} onChange={(v) => update({ charitable_carryover: v })} fullWidth />
+          </Grid>
         </Grid>
       </AccordionDetails>
     </Accordion>

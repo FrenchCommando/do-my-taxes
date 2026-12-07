@@ -1,22 +1,25 @@
 import {
   Accordion, AccordionSummary, AccordionDetails,
   Typography, TextField, Grid, FormControl, InputLabel, Select, MenuItem, Alert,
+  Button, IconButton, Box,
 } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import DeleteIcon from '@mui/icons-material/Delete';
+import AddIcon from '@mui/icons-material/Add';
 import { useTaxStore } from '../store/taxStore';
 import { FILING_STATUS_LABELS, PROVISIONAL_YEARS, TAX_YEARS } from '../computation/config';
 import type { FilingStatus, TaxYear } from '../computation/config';
 
 export default function FilingSection() {
-  const { year, filing_status: filingStatus, birth_date: birthDate, spouse } = useTaxStore((s) => s.input);
-  const { setField, updateSpouse } = useTaxStore();
+  const { year, filing_status: filingStatus, birth_date: birthDate, spouse, dependents } = useTaxStore((s) => s.input);
+  const { setField, updateSpouse, addDependent, updateDependent, removeDependent } = useTaxStore();
   const marriedFilingJointly = filingStatus === 'married_filing_jointly';
 
   return (
     <Accordion defaultExpanded>
       <AccordionSummary expandIcon={<ExpandMoreIcon />}>
         <Typography variant="h6">
-          Filing: {year}, {FILING_STATUS_LABELS[filingStatus]}
+          Filing: {year}, {FILING_STATUS_LABELS[filingStatus]}{dependents.length > 0 ? ` (${dependents.length} dep.)` : ''}
         </Typography>
       </AccordionSummary>
       <AccordionDetails>
@@ -47,16 +50,15 @@ export default function FilingSection() {
             <TextField
               label="Your birth date" type="date" size="small" fullWidth value={birthDate}
               onChange={(e) => setField('birth_date', e.target.value)}
-              helperText="Optional, for the senior deduction (65+)"
+              helperText="Optional: senior deduction (65+) & NY pension exclusion (59½+)"
               slotProps={{ inputLabel: { shrink: true } }}
             />
           </Grid>
         </Grid>
         {PROVISIONAL_YEARS.includes(year) && (
           <Alert severity="warning" sx={{ mt: 1 }}>
-            {year} is provisional: the federal numbers are final (Rev. Proc. 2025-32), but the IRS forms are not
-            published yet, so there is no PDF download. NY / NYC use the 2025 tax tables as placeholders and will
-            overstate NY tax in the lower brackets.
+            {year} is provisional: federal (Rev. Proc. 2025-32) and NYS/NYC tax rates (IT-2105-I 2026) are in,
+            but final IRS/NY return forms and IT-196-I are not published yet, so there is no PDF download.
           </Alert>
         )}
         {marriedFilingJointly && (
@@ -90,6 +92,27 @@ export default function FilingSection() {
             </Grid>
           </>
         )}
+        <Typography variant="caption" color="text.secondary" sx={{ mt: 2, mb: 0.5, display: 'block' }}>
+          Dependents (Child Tax Credit / Credit for Other Dependents + NY $1,000 exemptions)
+        </Typography>
+        {dependents.map((dep) => (
+          <Box key={dep.id} sx={{ display: 'flex', gap: 1, mb: 1, alignItems: 'center', flexWrap: 'wrap' }}>
+            <TextField label="First" size="small" value={dep.first_name} onChange={(e) => updateDependent(dep.id, { first_name: e.target.value })} sx={{ width: 100 }} />
+            <TextField label="Last" size="small" value={dep.last_name} onChange={(e) => updateDependent(dep.id, { last_name: e.target.value })} sx={{ width: 100 }} />
+            <TextField label="SSN" size="small" value={dep.ssn} onChange={(e) => updateDependent(dep.id, { ssn: e.target.value })} sx={{ width: 115 }} />
+            <TextField label="Relationship" size="small" value={dep.relationship} onChange={(e) => updateDependent(dep.id, { relationship: e.target.value })} sx={{ width: 110 }} />
+            <TextField
+              label="Birth date" type="date" size="small" value={dep.birth_date}
+              onChange={(e) => updateDependent(dep.id, { birth_date: e.target.value })}
+              slotProps={{ inputLabel: { shrink: true } }}
+              sx={{ width: 145 }}
+            />
+            <IconButton onClick={() => removeDependent(dep.id)} color="error" size="small"><DeleteIcon /></IconButton>
+          </Box>
+        ))}
+        <Button startIcon={<AddIcon />} onClick={addDependent} variant="outlined" size="small">
+          Add Dependent
+        </Button>
       </AccordionDetails>
     </Accordion>
   );

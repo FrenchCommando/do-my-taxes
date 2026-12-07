@@ -11,21 +11,28 @@ import NumberField from './NumberField';
 import type { W2Owner } from '../types/input';
 
 export default function Section1099R() {
-  const { '1099R': entries, filing_status: filingStatus } = useTaxStore((s) => s.input);
+  const {
+    '1099R': entries, filing_status: filingStatus,
+    ira_nondeductible_contributions: iraContrib,
+    ira_prior_basis: iraPriorBasis,
+    ira_year_end_value: iraYearEnd,
+  } = useTaxStore((s) => s.input);
   const marriedFilingJointly = filingStatus === 'married_filing_jointly';
-  const { add1099R, update1099R, remove1099R } = useTaxStore();
+  const { add1099R, update1099R, remove1099R, setField } = useTaxStore();
+  const hasAny = entries.length > 0 || iraContrib > 0 || iraPriorBasis > 0 || iraYearEnd > 0;
 
   return (
-    <Accordion defaultExpanded={entries.length > 0}>
+    <Accordion defaultExpanded={hasAny}>
       <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-        <Typography variant="h6" sx={{ opacity: entries.length > 0 ? 1 : 0.5 }}>
-          1099-R Retirement Distributions ({entries.length})
+        <Typography variant="h6" sx={{ opacity: hasAny ? 1 : 0.5 }}>
+          1099-R Retirement & Form 8606 ({entries.length})
         </Typography>
       </AccordionSummary>
       <AccordionDetails>
         <Typography variant="body2" sx={{ mb: 1, opacity: 0.7 }}>
-          401(k) distributions and in-plan Roth conversions go on Form 1040 lines 5a/5b, IRA distributions on 4a/4b.
-          Box 2a is used as reported (Form 8606 is not computed).
+          401(k)/pension distributions go on 1040 lines 5a/5b, IRA distributions on 4a/4b. Fill the Form 8606
+          fields below for IRA nondeductible basis &amp; pro-rata Roth conversions. NY IT-201 line 29 excludes
+          up to $20,000 per spouse age 59½+.
         </Typography>
         {entries.map((entry) => (
           <Box key={entry.id} sx={{ mb: 2, p: 2, border: '1px solid #e0e0e0', borderRadius: 1, opacity: !marriedFilingJointly && entry.Owner === 'spouse' ? 0.5 : 1 }}>
@@ -58,12 +65,26 @@ export default function Section1099R() {
                 control={<Checkbox size="small" checked={entry.IRA} onChange={(e) => update1099R(entry.id, { IRA: e.target.checked })} />}
                 label={<Typography variant="body2">IRA/SEP/SIMPLE</Typography>}
               />
+              {entry.IRA && (
+                <FormControlLabel
+                  control={<Checkbox size="small" checked={Boolean(entry.RothConversion)} onChange={(e) => update1099R(entry.id, { RothConversion: e.target.checked })} />}
+                  label={<Typography variant="body2">Roth conversion (8606)</Typography>}
+                />
+              )}
             </Box>
           </Box>
         ))}
         <Button startIcon={<AddIcon />} onClick={add1099R} variant="outlined" size="small">
           Add 1099-R
         </Button>
+        <Typography variant="caption" color="text.secondary" sx={{ mt: 2, mb: 0.5, display: 'block' }}>
+          Form 8606 — Nondeductible Traditional IRA Basis &amp; Pro-Rata Rule (optional)
+        </Typography>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+          <NumberField label="Nondeductible IRA contrib (L1)" value={iraContrib} onChange={(v) => setField('ira_nondeductible_contributions', v)} />
+          <NumberField label="Prior-year IRA basis (L2)" value={iraPriorBasis} onChange={(v) => setField('ira_prior_basis', v)} />
+          <NumberField label="Dec 31 Trad/SEP/SIMPLE IRA value (L6)" value={iraYearEnd} onChange={(v) => setField('ira_year_end_value', v)} />
+        </Box>
       </AccordionDetails>
     </Accordion>
   );

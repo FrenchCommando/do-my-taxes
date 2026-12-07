@@ -27,6 +27,7 @@ export function buildInputDict(input: TaxInput): Record<string, unknown> {
   const e1099G = input['1099G'].map(withoutId).filter(entry => marriedFilingJointly || entry.Owner !== 'spouse');
   const charitable = input.Charitable.map(withoutId);
   const other = input.Other.map(withoutId);
+  const dependents = (input.dependents || []).map(withoutId);
   // an empty date means "not given" (an empty string would sort before the senior cutoff)
   const spouse = Object.fromEntries(Object.entries(input.spouse).filter(([key, value]) => key !== 'birth_date' || value));
 
@@ -41,8 +42,9 @@ export function buildInputDict(input: TaxInput): Record<string, unknown> {
     '1099G': e1099G,
     EstimatedIncomeTax: input.EstimatedIncomeTax,
     Charitable: charitable,
+    ...(input.charitable_carryover ? { charitable_carryover: input.charitable_carryover } : {}),
     Other: other,
-    dependents: false,
+    dependents,
     resident: true,
     occupation: input.occupation,
     presidential_election_self: false,
@@ -70,6 +72,10 @@ export function buildInputDict(input: TaxInput): Record<string, unknown> {
     qualified_overtime: input.qualified_overtime,
     qualified_overtime_1099: input.qualified_overtime_1099,
     vehicle_loans: input.vehicle_loans,
+    ...(input.ira_nondeductible_contributions ? { ira_nondeductible_contributions: input.ira_nondeductible_contributions } : {}),
+    ...(input.ira_prior_basis ? { ira_prior_basis: input.ira_prior_basis } : {}),
+    ...(input.ira_year_end_value ? { ira_year_end_value: input.ira_year_end_value } : {}),
+    amt_adjustments: input.amt_adjustments,
     medical_expenses: 0,
     prior_year: input.prior_year || undefined,
   };

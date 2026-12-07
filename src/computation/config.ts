@@ -3,11 +3,15 @@
 
 import { k_1040, k_1040s1, k_6251, k_1116 } from './form_names';
 
-export type FilingStatus = 'single' | 'married_filing_jointly';
-export const FILING_STATUSES: FilingStatus[] = ['single', 'married_filing_jointly'];
+export type FilingStatus = 'single' | 'married_filing_jointly' | 'married_filing_separately' | 'head_of_household';
+export const FILING_STATUSES: FilingStatus[] = [
+  'single', 'married_filing_jointly', 'married_filing_separately', 'head_of_household',
+];
 export const FILING_STATUS_LABELS: Record<FilingStatus, string> = {
   single: 'Single',
   married_filing_jointly: 'Married filing jointly',
+  married_filing_separately: 'Married filing separately',
+  head_of_household: 'Head of household',
 };
 
 export type TaxYear = '2025' | '2026';
@@ -61,12 +65,17 @@ export interface TaxConfig {
   nyc_school_fixed_credit: number;
   nyc_school_rate_reduction_threshold: number;
   nyc_school_rate_reduction_base: number;
+  ctc_amount?: number;
+  ctc_refundable_max?: number;
+  odc_amount?: number;
+  ctc_phaseout_start?: number;
   fed_brackets: number[];
   ny_brackets: number[];
   nyc_brackets: number[];
   ny_recapture_brackets: number[];
   trades_per_page_limit: number;
   form_6251_line_1_split: boolean;
+  form_1040_split_dependent_name?: boolean;
   schedule_1a: boolean;
   tips_deduction_max: number;
   overtime_deduction_max: number;
@@ -294,6 +303,105 @@ export function computation_2026_ny_recapture_mfj(amount: number, gross: number,
 export const computation_2026_nyc = computation_2025_nyc;
 export const computation_2026_nyc_mfj = computation_2025_nyc_mfj;
 
+// Head of Household and Married Filing Separately
+
+export function computation_2025_hoh(amount: number): number {
+  if (amount <= 0) return 0;
+  if (amount <= 17_000) return amount * 0.10;
+  if (amount <= 64_850) return 1_700 + (amount - 17_000) * 0.12;
+  if (amount <= 103_350) return 7_442 + (amount - 64_850) * 0.22;
+  if (amount <= 197_300) return 15_912 + (amount - 103_350) * 0.24;
+  if (amount <= 250_500) return 38_460 + (amount - 197_300) * 0.32;
+  if (amount <= 626_350) return 55_484 + (amount - 250_500) * 0.35;
+  return 187_031.50 + (amount - 626_350) * 0.37;
+}
+
+export function computation_2026_hoh(amount: number): number {
+  if (amount <= 0) return 0;
+  if (amount <= 17_700) return amount * 0.10;
+  if (amount <= 67_450) return 1_770 + (amount - 17_700) * 0.12;
+  if (amount <= 105_700) return 7_740 + (amount - 67_450) * 0.22;
+  if (amount <= 201_750) return 16_155 + (amount - 105_700) * 0.24;
+  if (amount <= 256_200) return 39_207 + (amount - 201_750) * 0.32;
+  if (amount <= 640_600) return 56_631 + (amount - 256_200) * 0.35;
+  return 191_171 + (amount - 640_600) * 0.37;
+}
+
+export function computation_2025_mfs(amount: number): number {
+  if (amount <= 375_800) return computation_2025(amount);
+  return 101_077.25 + (amount - 375_800) * 0.37;
+}
+
+export function computation_2026_mfs(amount: number): number {
+  if (amount <= 384_350) return computation_2026(amount);
+  return 103_291.75 + (amount - 384_350) * 0.37;
+}
+
+export function computation_2025_ny_hoh(amount: number): number {
+  if (amount <= 0) return 0;
+  if (amount <= 12_800) return amount * 0.04;
+  if (amount <= 17_650) return 512 + (amount - 12_800) * 0.045;
+  if (amount <= 20_900) return 730 + (amount - 17_650) * 0.0525;
+  if (amount <= 107_650) return 901 + (amount - 20_900) * 0.0550;
+  if (amount <= 269_300) return 5_672 + (amount - 107_650) * 0.06;
+  if (amount <= 1_616_450) return 15_371 + (amount - 269_300) * 0.0685;
+  if (amount <= 5_000_000) return 107_651 + (amount - 1_616_450) * 0.0965;
+  if (amount <= 25_000_000) return 434_164 + (amount - 5_000_000) * 0.1030;
+  return 2_494_164 + (amount - 25_000_000) * 0.1090;
+}
+
+export function computation_2025_ny_recapture_hoh(amount: number, gross: number, exact = false): number {
+  if (gross <= 107_650) return 0;
+  if (gross > 25_000_000) return 0.1090 * amount - computation_2025_ny_hoh(amount);
+  if (amount <= 269_300) {
+    const tax = computation_2025_ny_hoh(amount);
+    if (gross >= 157_650) return 0.06 * amount - tax;
+    return (0.06 * amount - tax) * phaseInFraction((gross - 107_650) / 50_000, exact);
+  }
+  if (amount <= 1_616_450)
+    return 787 + 2_289 * phaseInFraction(Math.min(50_000, gross - 269_300) / 50_000, exact);
+  if (amount <= 5_000_000)
+    return 3_076 + 45_260 * phaseInFraction(Math.min(50_000, gross - 1_616_450) / 50_000, exact);
+  return 48_336 + 32_500 * phaseInFraction(Math.min(50_000, gross - 5_000_000) / 50_000, exact);
+}
+
+export function computation_2026_ny_hoh(amount: number): number {
+  if (amount <= 0) return 0;
+  if (amount <= 12_800) return amount * 0.039;
+  if (amount <= 17_650) return 499 + (amount - 12_800) * 0.044;
+  if (amount <= 20_900) return 712 + (amount - 17_650) * 0.0515;
+  if (amount <= 107_650) return 879 + (amount - 20_900) * 0.0540;
+  if (amount <= 269_300) return 5_564 + (amount - 107_650) * 0.059;
+  if (amount <= 1_616_450) return 15_101 + (amount - 269_300) * 0.0685;
+  if (amount <= 5_000_000) return 107_381 + (amount - 1_616_450) * 0.0965;
+  if (amount <= 25_000_000) return 433_894 + (amount - 5_000_000) * 0.1030;
+  return 2_493_894 + (amount - 25_000_000) * 0.1090;
+}
+
+export function computation_2026_ny_recapture_hoh(amount: number, gross: number, exact = false): number {
+  if (gross <= 107_650) return 0;
+  if (gross > 25_000_000) return 0.1090 * amount - computation_2026_ny_hoh(amount);
+  if (amount <= 269_300) {
+    const tax = computation_2026_ny_hoh(amount);
+    if (gross >= 157_650) return 0.059 * amount - tax;
+    return (0.059 * amount - tax) * phaseInFraction((gross - 107_650) / 50_000, exact);
+  }
+  if (amount <= 1_616_450)
+    return 787 + 2_559 * phaseInFraction(Math.min(50_000, gross - 269_300) / 50_000, exact);
+  if (amount <= 5_000_000)
+    return 3_346 + 45_260 * phaseInFraction(Math.min(50_000, gross - 1_616_450) / 50_000, exact);
+  return 48_606 + 32_500 * phaseInFraction(Math.min(50_000, gross - 5_000_000) / 50_000, exact);
+}
+
+export function computation_2025_nyc_hoh(amount: number): number {
+  if (amount <= 0) return 0;
+  if (amount <= 14_400) return amount * 0.03078;
+  if (amount <= 30_000) return 443 + (amount - 14_400) * 0.03762;
+  if (amount <= 60_000) return 1_030 + (amount - 30_000) * 0.03819;
+  return 2_176 + (amount - 60_000) * 0.03876;
+}
+export const computation_2026_nyc_hoh = computation_2025_nyc_hoh;
+
 // ===================== CONFIGS =====================
 
 const FIELD_MAPS_2025: Record<string, FieldMap> = {
@@ -386,6 +494,10 @@ export const CONFIG_2025: TaxConfig = {
   nyc_school_fixed_credit: 63,  // IT-201 line 69
   nyc_school_rate_reduction_threshold: 12_000,  // IT-201 line 69a
   nyc_school_rate_reduction_base: 21,
+  ctc_amount: 2_200,
+  ctc_refundable_max: 1_700,
+  odc_amount: 500,
+  ctc_phaseout_start: 200_000,
   fed_brackets: [11_925, 48_475, 103_350, 197_300, 250_525, 626_350],
   ny_brackets: [8_500, 11_700, 13_900, 80_650, 215_400, 1_077_550, 5_000_000, 25_000_000],
   nyc_brackets: [12_000, 25_000, 50_000],
@@ -405,13 +517,50 @@ export const CONFIG_2025: TaxConfig = {
       qualified_div_20pct: 600_050,
       additional_medicare_threshold: 250_000,
       niit_threshold: 250_000,
+      ctc_phaseout_start: 400_000,
       ...SCHEDULE_1A_MFJ,
       ...NY_MFJ_2025,
       fed_brackets: [23_850, 96_950, 206_700, 394_600, 501_050, 751_600],
     },
+    head_of_household: {
+      computation: computation_2025_hoh,
+      computation_ny: computation_2025_ny_hoh,
+      computation_ny_recapture: computation_2025_ny_recapture_hoh,
+      computation_nyc: computation_2025_nyc_hoh,
+      standard_deduction: 23_625,
+      qualified_div_0pct: 64_750,
+      qualified_div_20pct: 566_700,
+      ny_standard_deduction: 11_200,
+      ny_itemized_deduction_threshold: 374_800,
+      ny_itemized_adjustment_start: 150_000,
+      nyc_school_rate_reduction_threshold: 14_400,
+      nyc_school_rate_reduction_base: 25,
+      fed_brackets: [17_000, 64_850, 103_350, 197_300, 250_500, 626_350],
+      ny_brackets: [12_800, 17_650, 20_900, 107_650, 269_300, 1_616_450, 5_000_000, 25_000_000],
+      nyc_brackets: [14_400, 30_000, 60_000],
+      ny_recapture_brackets: [269_300, 1_616_450, 5_000_000, 25_000_000],
+    },
+    married_filing_separately: {
+      computation: computation_2025_mfs,
+      amt_exemption: 68_500,
+      amt_28pct_threshold: 119_550,
+      amt_28pct_excess: 2_391,
+      should_fill_6251_exemption: 68_500,
+      should_fill_6251_phaseout: 626_350,
+      qualified_div_20pct: 300_000,
+      salt_limit: 20_000,
+      salt_phaseout_start: 250_000,
+      salt_floor: 5_000,
+      capital_loss_limit: 1_500,
+      additional_medicare_threshold: 125_000,
+      niit_threshold: 125_000,
+      ny_itemized_deduction_threshold: 204_400,
+      fed_brackets: [11_925, 48_475, 103_350, 197_300, 250_525, 375_800],
+    },
   },
   trades_per_page_limit: 11,
   form_6251_line_1_split: true,
+  form_1040_split_dependent_name: true,
   ...SCHEDULE_1A,
   senior_birth_cutoff: '1961-01-02',
   field_maps: FIELD_MAPS_2025,
@@ -462,6 +611,10 @@ export const CONFIG_2026: TaxConfig = {
   nyc_school_fixed_credit: 63,
   nyc_school_rate_reduction_threshold: 12_000,
   nyc_school_rate_reduction_base: 21,
+  ctc_amount: 2_200,
+  ctc_refundable_max: 1_700,
+  odc_amount: 500,
+  ctc_phaseout_start: 200_000,
   fed_brackets: [12_400, 50_400, 105_700, 201_775, 256_225, 640_600],
   ny_brackets: [8_500, 11_700, 13_900, 80_650, 215_400, 1_077_550, 5_000_000, 25_000_000],
   nyc_brackets: [12_000, 25_000, 50_000],
@@ -481,13 +634,50 @@ export const CONFIG_2026: TaxConfig = {
       charitable_nonitemizer_limit: 2_000,
       additional_medicare_threshold: 250_000,
       niit_threshold: 250_000,
+      ctc_phaseout_start: 400_000,
       ...SCHEDULE_1A_MFJ,
       ...NY_MFJ_2025,  // IT-2105-I (2026) values match; ny_itemized_deduction_threshold provisional
       fed_brackets: [24_800, 100_800, 211_400, 403_550, 512_450, 768_700],
     },
+    head_of_household: {
+      computation: computation_2026_hoh,
+      computation_ny: computation_2026_ny_hoh,
+      computation_ny_recapture: computation_2026_ny_recapture_hoh,
+      computation_nyc: computation_2026_nyc_hoh,
+      standard_deduction: 24_150,
+      qualified_div_0pct: 66_200,
+      qualified_div_20pct: 579_600,
+      ny_standard_deduction: 11_200,
+      ny_itemized_deduction_threshold: 374_800,
+      ny_itemized_adjustment_start: 150_000,
+      nyc_school_rate_reduction_threshold: 14_400,
+      nyc_school_rate_reduction_base: 25,
+      fed_brackets: [17_700, 67_450, 105_700, 201_750, 256_200, 640_600],
+      ny_brackets: [12_800, 17_650, 20_900, 107_650, 269_300, 1_616_450, 5_000_000, 25_000_000],
+      nyc_brackets: [14_400, 30_000, 60_000],
+      ny_recapture_brackets: [269_300, 1_616_450, 5_000_000, 25_000_000],
+    },
+    married_filing_separately: {
+      computation: computation_2026_mfs,
+      amt_exemption: 70_100,
+      amt_28pct_threshold: 122_250,
+      amt_28pct_excess: 2_445,
+      should_fill_6251_exemption: 70_100,
+      should_fill_6251_phaseout: 500_000,
+      qualified_div_20pct: 306_850,
+      salt_limit: 20_200,
+      salt_phaseout_start: 252_500,
+      salt_floor: 5_000,
+      capital_loss_limit: 1_500,
+      additional_medicare_threshold: 125_000,
+      niit_threshold: 125_000,
+      ny_itemized_deduction_threshold: 204_400,
+      fed_brackets: [12_400, 50_400, 105_700, 201_775, 256_225, 384_350],
+    },
   },
   trades_per_page_limit: 11,  // 2025 value, recheck on the final 2026 f8949
   form_6251_line_1_split: true,
+  form_1040_split_dependent_name: true,
   ...SCHEDULE_1A,
   senior_birth_cutoff: '1962-01-02',
   // PROVISIONAL: 2025 layout until the final 2026 PDFs are mapped

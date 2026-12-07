@@ -2,7 +2,7 @@
 
 ## What This Project Does
 
-Browser-based US tax form filler (Form 1040 and related federal/NY state forms) for 2025 and 2026 (provisional), single or married filing jointly.
+Browser-based US tax form filler (Form 1040 and related federal/NY state forms) for 2025 and 2026 (provisional), single, married filing jointly, married filing separately, or head of household, with optional dependents.
 Users enter financial data, the app computes taxes and generates filled PDF forms + JSON outputs.
 Everything runs client-side -- no server, no backend, no data leaves the browser.
 
@@ -62,24 +62,31 @@ The input follows the structure from taxes1040 `input_data/{year}/input.json`:
 
 ```
 year            - '2025' | '2026' (UI-only, picks the config)
-filing_status   - 'single' | 'married_filing_jointly'
+filing_status   - 'single' | 'married_filing_jointly' | 'married_filing_separately' | 'head_of_household'
 spouse          - first_name, initial, last_name, ssn, occupation, presidential_election, birth_date (MFJ)
-birth_date      - optional, Schedule 1-A senior deduction
+birth_date      - optional, Schedule 1-A senior deduction & NY IT-201 line 29 pension exclusion
+dependents[]    - optional list of dependents (first_name, last_name, ssn, relationship, child_tax_credit, credit_for_other_dependents)
+                  -> Form 1040 dependent table, CTC/ODC (line 19), ACTC (line 28), NY IT-201 line 36 ($1,000/dep)
 W2[]            - employer info, wages, taxes withheld, state/local, Owner ('self' | 'spouse')
 1099[]          - interest, dividends, foreign tax, trades[], 1256 contracts
-1099R[]         - GrossDistribution (box 1), TaxableAmount (box 2a), DistributionCode (box 7), IRA, Federal_tax /
-                  State_tax / Local_tax (boxes 4, 14, 17), Payer, Owner -> 1040 lines 4/5 (rollover box for G/H)
+1099R[]         - GrossDistribution (box 1), TaxableAmount (box 2a), DistributionCode (box 7), IRA, RothConversion,
+                  Federal_tax / State_tax / Local_tax (boxes 4, 14, 17), Payer, Owner -> 1040 lines 4/5, Form 8606, NY line 29
 1099G[]         - Unemployment (box 1), Federal_tax (box 4), State_tax (box 11), Payer, Owner
                   -> Schedule 1 line 7, IT-201 line 14 (spouse entries count only on a joint return, like W2s)
 1098[]          - mortgage payments[], principal balance, lender info
 EstimatedIncomeTax  - Federal[] and State[] payments with dates/amounts
-Charitable[]    - entity name + amount (cash contributions) + DonorAdvisedFund
+Charitable[]    - entity name + amount + Type ('cash' | 'non_cash') + DonorAdvisedFund
+charitable_carryover - optional prior-year charitable contribution carryover (Schedule A line 13, IT-196 line 18)
+ira_nondeductible_contributions / ira_prior_basis / ira_year_end_value
+                - Form 8606 Parts I & II (nondeductible IRA basis & pro-rata rule for distributions/Roth conversions)
+amt_adjustments - optional Form 6251 preference items (iso_spread -> 2i, private_activity_bond_interest -> 2g, other -> 3, or raw 2b..2t/3)
 Other[]         - property tax, co-op taxes, days in NYC
-prior_year      - optional carryover (taxable income, Schedule D net short/long-term, loss deduction)
+prior_year      - optional carryover (taxable income, Schedule D net short/long-term, loss deduction,
+                  foreign_tax_carryovers, ira_basis, charitable_carryover)
 health_savings_account*  - Form 8889 (coverage, contributions, distributions, qualified medical expenses
                   (null = all qualified), exceptions, testing period income)
 qualified_tips / qualified_tips_business / qualified_overtime / qualified_overtime_1099 / vehicle_loans[]
-                - Schedule 1-A
+                - Schedule 1-A (Parts II/III/V disabled for MFS; Part IV allowed)
 ```
 
 `normalizeInput()` (types/input.ts) fills fields missing from older exports / taxes1040 `input.json` files;
@@ -95,7 +102,7 @@ Auto-derived fields (not in UI):
 
 - `src/computation/fill_taxes.ts` — faithful port of `forms_core_impl.py`, builds full `forms_state` dict
 - `src/computation/config.ts` — `CONFIG_2025` / `CONFIG_2026` (port of `forms_core_{year}.py`), bracket functions
-  (port of `forms_functions.py`), `filing_status_overrides` for MFJ, `resolveConfig()`
+  (port of `forms_functions.py`), `filing_status_overrides` for MFJ/MFS/HoH, `resolveConfig()`
 - `src/computation/form_names.ts` — form key constants
 - `src/computation/marginal_rates.ts` — numeric marginal rates (port of `marginal_rates.py`): re-runs `fillTaxes`
   with `exact: true` and finds the knots of the piecewise-linear tax (~200 ms per compute)

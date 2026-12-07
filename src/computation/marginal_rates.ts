@@ -208,18 +208,21 @@ function run(baseData: D, config: TaxConfig, change: Change | null, amount: numb
   const f1040 = (formsState[k_1040] as D) || {};
   const it201 = (formsState[k_it201] as D) || {};
   const scheduleD = (formsState[k_1040sd] as D) || {};
-  const saltWorksheet = worksheets[w_salt_deduction] ?? new Array(11).fill(0);
+  const saltWorksheet = (worksheets[w_salt_deduction] as number[] | undefined) ?? new Array(11).fill(0);
   const f8960 = (formsState[k_8960] as D) || {};
   const f6251 = formsState[k_6251] as D | undefined;
   const amtTaxable = f6251 ? f6251['6_value'] || 0 : NaN;
   // Form 6251 Part III: qualified dividends + net capital gain are taxed at the capital gain rates
   const netGain = (scheduleD['15'] || 0) > 0 && (scheduleD['16'] || 0) > 0 ? Math.min(scheduleD['15'], scheduleD['16']) : 0;
   const amtGains = (f1040['3_a'] || 0) + netGain;
-  const limitation = worksheets[w_itemized_limitation];
+  const limitation = worksheets[w_itemized_limitation] as number[] | undefined;
   const itemizedLimitation = k_1040sa in formsState && limitation !== undefined;
   const gifts = ((data['Charitable'] ?? []) as D[]);
-  const giftTotal = gifts.reduce((total, gift) => total + (gift['Amount'] || 0), 0);
-  const nonDafGifts = gifts.filter(gift => !gift['DonorAdvisedFund']).reduce((total, gift) => total + (gift['Amount'] || 0), 0);
+  const charitableCarryover = Number(data['charitable_carryover'] ?? (data['prior_year'] as D | undefined)?.['charitable_carryover'] ?? 0);
+  const giftTotal = gifts.reduce((total, gift) => total + (gift['Amount'] || 0), 0) + charitableCarryover;
+  const nonDafGifts = gifts
+    .filter(gift => (gift['Type'] ?? 'cash') !== 'non_cash' && !gift['DonorAdvisedFund'])
+    .reduce((total, gift) => total + (gift['Amount'] || 0), 0);
   const amtForeignTaxCredit = summaryInfo[`${k_6251} 8 AMT foreign tax credit (simplified limitation election)`];
   return {
     federal: f1040['24'] || 0,
@@ -229,7 +232,7 @@ function run(baseData: D, config: TaxConfig, change: Change | null, amount: numb
     taxable_income: f1040['15'] || 0,
     // ordinary part of taxable income: the regular brackets apply to it when gains/dividends stack on top
     ordinary_taxable: w_qualified_dividends_and_capital_gains in worksheets
-      ? worksheets[w_qualified_dividends_and_capital_gains][5]
+      ? (worksheets[w_qualified_dividends_and_capital_gains] as number[])[5]
       : f1040['15'] || 0,
     medicare_wages: (data['W2'] as D[]).reduce((total, w2) => total + (w2['Medicare_wages'] || 0), 0),
     net_capital: scheduleD['16'] || 0,

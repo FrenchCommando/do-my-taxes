@@ -9,14 +9,15 @@ import { useTaxStore } from '../store/taxStore';
 import NumberField from './NumberField';
 
 export default function OtherSection() {
-  const { Other } = useTaxStore((s) => s.input);
-  const { addOther, updateOther, removeOther } = useTaxStore();
+  const { Other, amt_adjustments: amt } = useTaxStore((s) => s.input);
+  const { addOther, updateOther, removeOther, updateAmtAdjustments } = useTaxStore();
+  const hasAny = Other.length > 0 || amt.iso_spread !== 0 || amt.private_activity_bond_interest !== 0 || amt.other !== 0;
 
   return (
-    <Accordion defaultExpanded={Other.length > 0}>
+    <Accordion defaultExpanded={hasAny}>
       <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-        <Typography variant="h6" sx={{ opacity: Other.length > 0 ? 1 : 0.5 }}>
-          Other ({Other.length})
+        <Typography variant="h6" sx={{ opacity: hasAny ? 1 : 0.5 }}>
+          Other &amp; AMT Adjustments ({Other.length})
         </Typography>
       </AccordionSummary>
       <AccordionDetails>
@@ -39,6 +40,20 @@ export default function OtherSection() {
         <Button startIcon={<AddIcon />} onClick={addOther} variant="outlined" size="small">
           Add Entry
         </Button>
+        <Typography variant="caption" color="text.secondary" sx={{ mt: 2, mb: 0.5, display: 'block' }}>
+          Form 6251 — AMT Preference Items / Adjustments (optional)
+        </Typography>
+        <Grid container spacing={1}>
+          <Grid size={{ xs: 12, sm: 4 }}>
+            <NumberField label="ISO Exercise Spread (L2i)" value={amt.iso_spread} onChange={(v) => updateAmtAdjustments({ iso_spread: v })} fullWidth />
+          </Grid>
+          <Grid size={{ xs: 12, sm: 4 }}>
+            <NumberField label="Private Activity Bond Int. (L2g)" value={amt.private_activity_bond_interest} onChange={(v) => updateAmtAdjustments({ private_activity_bond_interest: v })} fullWidth />
+          </Grid>
+          <Grid size={{ xs: 12, sm: 4 }}>
+            <NumberField label="Other AMT Adjustments (L3)" value={amt.other} onChange={(v) => updateAmtAdjustments({ other: v })} fullWidth />
+          </Grid>
+        </Grid>
       </AccordionDetails>
     </Accordion>
   );
