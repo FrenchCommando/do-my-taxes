@@ -24,7 +24,7 @@ export default function W2Section() {
       </AccordionSummary>
       <AccordionDetails>
         {W2.map((entry) => (
-          <Box key={entry.id} sx={{ mb: 2, p: 2, border: '1px solid #e0e0e0', borderRadius: 1, opacity: !marriedFilingJointly && entry.Owner === 'spouse' ? 0.5 : 1 }}>
+          <Box key={entry.id} sx={{ mb: 2, p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1, opacity: !marriedFilingJointly && entry.Owner === 'spouse' ? 0.5 : 1 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
               <TextField label="Company" size="small" value={entry.Company} onChange={(e) => updateW2(entry.id, { Company: e.target.value })} sx={{ flex: 1, mr: 1 }} />
               {(marriedFilingJointly || entry.Owner === 'spouse') && (
@@ -50,6 +50,21 @@ export default function W2Section() {
               </Grid>
               <Grid size={{ xs: 6, sm: 4, md: 3 }}>
                 <TextField label="State" size="small" value={entry.State} onChange={(e) => updateW2(entry.id, { State: e.target.value })} fullWidth />
+              </Grid>
+              <Grid size={{ xs: 8, sm: 5, md: 4 }}>
+                <TextField label="Street Address" size="small" value={entry.Address} onChange={(e) => updateW2(entry.id, { Address: e.target.value })} fullWidth />
+              </Grid>
+              <Grid size={{ xs: 4, sm: 2, md: 2 }}>
+                <TextField label="Apt" size="small" value={entry.Address_apt} onChange={(e) => updateW2(entry.id, { Address_apt: e.target.value })} fullWidth />
+              </Grid>
+              <Grid size={{ xs: 6, sm: 3, md: 3 }}>
+                <TextField label="City" size="small" value={entry.Address_city} onChange={(e) => updateW2(entry.id, { Address_city: e.target.value })} fullWidth />
+              </Grid>
+              <Grid size={{ xs: 3, sm: 1, md: 1 }}>
+                <TextField label="ST" size="small" value={entry.Address_state} onChange={(e) => updateW2(entry.id, { Address_state: e.target.value })} fullWidth />
+              </Grid>
+              <Grid size={{ xs: 3, sm: 1, md: 2 }}>
+                <TextField label="ZIP" size="small" value={entry.Address_zip} onChange={(e) => updateW2(entry.id, { Address_zip: e.target.value })} fullWidth />
               </Grid>
             </Grid>
             <Typography variant="caption" color="text.secondary">Income & Taxes</Typography>

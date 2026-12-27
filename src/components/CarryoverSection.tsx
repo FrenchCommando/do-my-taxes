@@ -1,6 +1,6 @@
 import {
   Accordion, AccordionSummary, AccordionDetails,
-  Typography, Grid,
+  Typography, Grid, Button, Stack,
 } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { useTaxStore } from '../store/taxStore';
@@ -22,6 +22,26 @@ export default function CarryoverSection() {
     });
   };
 
+  const handleImportCarryover = () => {
+    const fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.accept = '.json';
+    fileInput.onchange = async (e) => {
+      const file = (e.target as HTMLInputElement).files?.[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new Error('Expected a JSON object');
+        }
+        update(parsed);
+      } catch (err) {
+        alert('Could not import carryover.json: ' + (err instanceof Error ? err.message : String(err)));
+      }
+    };
+    fileInput.click();
+  };
+
   const py = priorYear || { taxable_income: 0, schedule_d_net_short_term: 0, schedule_d_net_long_term: 0, schedule_d_loss_deduction: 0 };
   const hasValues = priorYear !== null;
 
@@ -33,11 +53,20 @@ export default function CarryoverSection() {
         </Typography>
       </AccordionSummary>
       <AccordionDetails>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Only fill this in if you had capital losses or excess foreign tax credit from the prior year.
-          You can import last year's <code>carryover.json</code> output, or enter the values manually.
-          Leave blank if not applicable.
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+          Only fill this in if you had capital losses, excess foreign tax credit, IRA basis, or charitable carryovers
+          from the prior year. Import last year's <code>carryover.json</code> or enter the values manually.
         </Typography>
+        <Stack direction="row" spacing={1} sx={{ mb: 2 }}>
+          <Button variant="outlined" size="small" onClick={handleImportCarryover}>
+            Import carryover.json
+          </Button>
+          {hasValues && (
+            <Button variant="text" size="small" color="error" onClick={() => setField('prior_year', null)}>
+              Clear
+            </Button>
+          )}
+        </Stack>
         <Grid container spacing={1}>
           <Grid size={{ xs: 6, sm: 3 }}>
             <NumberField label="Taxable Income" value={py.taxable_income} onChange={(v) => update({ taxable_income: v })} fullWidth />

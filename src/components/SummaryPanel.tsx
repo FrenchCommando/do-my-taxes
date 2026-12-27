@@ -1,5 +1,7 @@
 import { Paper, Typography, Box, Divider } from '@mui/material';
 import { useTaxStore } from '../store/taxStore';
+import { FILING_STATUS_LABELS } from '../computation/config';
+import type { FilingStatus } from '../computation/config';
 
 function fmt(n: number) {
   return n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
@@ -39,7 +41,9 @@ export default function SummaryPanel() {
                   ? (label.includes('fraction') || label.includes('rate')
                     ? (value * 100).toFixed(2) + '%'
                     : fmt(value))
-                  : String(value)}
+                  : (typeof value === 'string' && value in FILING_STATUS_LABELS
+                    ? FILING_STATUS_LABELS[value as FilingStatus]
+                    : String(value))}
               </Typography>
             </Box>
           ))}

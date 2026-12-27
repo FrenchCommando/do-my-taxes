@@ -11,9 +11,11 @@ import NumberField from './NumberField';
 import type { CharitableType } from '../types/input';
 
 export default function CharitableSection() {
-  const { Charitable, charitable_carryover: charitableCarryover } = useTaxStore((s) => s.input);
+  const { Charitable, charitable_carryover: charitableCarryover, prior_year: priorYear, year } = useTaxStore((s) => s.input);
   const { addCharitable, updateCharitable, removeCharitable, setField } = useTaxStore();
-  const hasAny = Charitable.length > 0 || charitableCarryover > 0;
+  const priorCarryover = priorYear?.charitable_carryover ?? 0;
+  const hasAny = Charitable.length > 0 || charitableCarryover > 0 || priorCarryover > 0;
+  const carryoverLine = year === '2026' ? 'L14' : 'L13';
 
   return (
     <Accordion defaultExpanded={hasAny}>
@@ -47,8 +49,9 @@ export default function CharitableSection() {
             Add Contribution
           </Button>
           <NumberField
-            label="Prior-year carryover (Sch A L13)"
+            label={`Prior-year carryover (Sch A ${carryoverLine})`}
             value={charitableCarryover}
+            placeholder={priorCarryover ? `${priorCarryover} (from carryover)` : '0'}
             onChange={(v) => setField('charitable_carryover', v)}
           />
         </Box>

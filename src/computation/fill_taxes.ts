@@ -120,8 +120,8 @@ export function getFilingStatus(d: D): FilingStatus {
 /** Name / SSN / address from the taxpayer's W2s (spouse W2s, "Owner": "spouse", are excluded). */
 function getMainInfo(d: D) {
   const w2 = (d['W2'] as D[]).find(entry => (entry['Owner'] ?? 'self') !== 'spouse') || {};
-  const fullName: string = w2['FullName'] || '';
-  const parts = fullName.split(' ');
+  const fullName: string = (w2['FullName'] || '').trim();
+  const parts = fullName ? fullName.split(/\s+/) : [];
   const initial = parts.length > 2 ? parts[1][0] : '';
   return {
     first_name: w2['FirstName'],

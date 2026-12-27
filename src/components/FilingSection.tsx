@@ -1,7 +1,7 @@
 import {
   Accordion, AccordionSummary, AccordionDetails,
   Typography, TextField, Grid, FormControl, InputLabel, Select, MenuItem, Alert,
-  Button, IconButton, Box,
+  Button, IconButton, Box, FormControlLabel, Checkbox,
 } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -11,7 +11,10 @@ import { FILING_STATUS_LABELS, PROVISIONAL_YEARS, TAX_YEARS } from '../computati
 import type { FilingStatus, TaxYear } from '../computation/config';
 
 export default function FilingSection() {
-  const { year, filing_status: filingStatus, birth_date: birthDate, spouse, dependents } = useTaxStore((s) => s.input);
+  const {
+    year, filing_status: filingStatus, birth_date: birthDate, spouse, dependents,
+    occupation, phone, email, routing_number: routingNumber, account_number: accountNumber, checking,
+  } = useTaxStore((s) => s.input);
   const { setField, updateSpouse, addDependent, updateDependent, removeDependent } = useTaxStore();
   const marriedFilingJointly = filingStatus === 'married_filing_jointly';
 
@@ -52,6 +55,27 @@ export default function FilingSection() {
               onChange={(e) => setField('birth_date', e.target.value)}
               helperText="Optional: senior deduction (65+) & NY pension exclusion (59½+)"
               slotProps={{ inputLabel: { shrink: true } }}
+            />
+          </Grid>
+          <Grid size={{ xs: 6, sm: 4 }}>
+            <TextField label="Occupation" size="small" fullWidth value={occupation} onChange={(e) => setField('occupation', e.target.value)} />
+          </Grid>
+          <Grid size={{ xs: 6, sm: 4 }}>
+            <TextField label="Phone" size="small" fullWidth value={phone} onChange={(e) => setField('phone', e.target.value)} />
+          </Grid>
+          <Grid size={{ xs: 12, sm: 4 }}>
+            <TextField label="Email" size="small" fullWidth value={email} onChange={(e) => setField('email', e.target.value)} />
+          </Grid>
+          <Grid size={{ xs: 6, sm: 4 }}>
+            <TextField label="Direct deposit routing #" size="small" fullWidth value={routingNumber} onChange={(e) => setField('routing_number', e.target.value)} />
+          </Grid>
+          <Grid size={{ xs: 6, sm: 4 }}>
+            <TextField label="Account #" size="small" fullWidth value={accountNumber} onChange={(e) => setField('account_number', e.target.value)} />
+          </Grid>
+          <Grid size={{ xs: 12, sm: 4 }} sx={{ display: 'flex', alignItems: 'center' }}>
+            <FormControlLabel
+              control={<Checkbox size="small" checked={checking} onChange={(e) => setField('checking', e.target.checked)} />}
+              label={<Typography variant="body2">Checking account (uncheck for Savings)</Typography>}
             />
           </Grid>
         </Grid>

@@ -16,10 +16,12 @@ export default function Section1099R() {
     ira_nondeductible_contributions: iraContrib,
     ira_prior_basis: iraPriorBasis,
     ira_year_end_value: iraYearEnd,
+    prior_year: priorYear,
   } = useTaxStore((s) => s.input);
   const marriedFilingJointly = filingStatus === 'married_filing_jointly';
   const { add1099R, update1099R, remove1099R, setField } = useTaxStore();
-  const hasAny = entries.length > 0 || iraContrib > 0 || iraPriorBasis > 0 || iraYearEnd > 0;
+  const priorIraBasis = priorYear?.ira_basis ?? 0;
+  const hasAny = entries.length > 0 || iraContrib > 0 || iraPriorBasis > 0 || priorIraBasis > 0 || iraYearEnd > 0;
 
   return (
     <Accordion defaultExpanded={hasAny}>
@@ -35,7 +37,7 @@ export default function Section1099R() {
           up to $20,000 per spouse age 59½+.
         </Typography>
         {entries.map((entry) => (
-          <Box key={entry.id} sx={{ mb: 2, p: 2, border: '1px solid #e0e0e0', borderRadius: 1, opacity: !marriedFilingJointly && entry.Owner === 'spouse' ? 0.5 : 1 }}>
+          <Box key={entry.id} sx={{ mb: 2, p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1, opacity: !marriedFilingJointly && entry.Owner === 'spouse' ? 0.5 : 1 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
               <TextField label="Payer" size="small" value={entry.Payer} onChange={(e) => update1099R(entry.id, { Payer: e.target.value })} sx={{ flex: 1, mr: 1 }} />
               {(marriedFilingJointly || entry.Owner === 'spouse') && (
@@ -62,7 +64,13 @@ export default function Section1099R() {
                 sx={{ width: 110 }}
               />
               <FormControlLabel
-                control={<Checkbox size="small" checked={entry.IRA} onChange={(e) => update1099R(entry.id, { IRA: e.target.checked })} />}
+                control={
+                  <Checkbox
+                    size="small"
+                    checked={entry.IRA}
+                    onChange={(e) => update1099R(entry.id, { IRA: e.target.checked, ...(e.target.checked ? {} : { RothConversion: false }) })}
+                  />
+                }
                 label={<Typography variant="body2">IRA/SEP/SIMPLE</Typography>}
               />
               {entry.IRA && (
@@ -82,7 +90,12 @@ export default function Section1099R() {
         </Typography>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
           <NumberField label="Nondeductible IRA contrib (L1)" value={iraContrib} onChange={(v) => setField('ira_nondeductible_contributions', v)} />
-          <NumberField label="Prior-year IRA basis (L2)" value={iraPriorBasis} onChange={(v) => setField('ira_prior_basis', v)} />
+          <NumberField
+            label="Prior-year IRA basis (L2)"
+            value={iraPriorBasis}
+            placeholder={priorIraBasis ? `${priorIraBasis} (from carryover)` : '0'}
+            onChange={(v) => setField('ira_prior_basis', v)}
+          />
           <NumberField label="Dec 31 Trad/SEP/SIMPLE IRA value (L6)" value={iraYearEnd} onChange={(v) => setField('ira_year_end_value', v)} />
         </Box>
       </AccordionDetails>

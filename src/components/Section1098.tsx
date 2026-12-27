@@ -21,7 +21,7 @@ export default function Section1098() {
       </AccordionSummary>
       <AccordionDetails>
         {entries.map((entry) => (
-          <Box key={entry.id} sx={{ mb: 2, p: 2, border: '1px solid #e0e0e0', borderRadius: 1 }}>
+          <Box key={entry.id} sx={{ mb: 2, p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
               <TextField label="Recipient" size="small" value={entry.Recipient} onChange={(e) => update1098(entry.id, { Recipient: e.target.value })} sx={{ flex: 1, mr: 1 }} />
               <IconButton onClick={() => remove1098(entry.id)} color="error" size="small"><DeleteIcon /></IconButton>

@@ -1,6 +1,6 @@
 import {
   Container, AppBar, Toolbar, Typography, Button, Box, Stack, Grid,
-  Accordion, AccordionSummary, AccordionDetails,
+  Accordion, AccordionSummary, AccordionDetails, Alert,
 } from '@mui/material';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import CssBaseline from '@mui/material/CssBaseline';
@@ -37,7 +37,7 @@ function App() {
     palette: { mode: isDark ? 'dark' : 'light' },
   }), [isDark]);
 
-  const { compute, importData, exportData, reset, fullResult, marginalRates } = useTaxStore();
+  const { compute, importData, exportData, reset, fullResult, marginalRates, isStale } = useTaxStore();
   const year = useTaxStore((s) => s.input.year);
   const filingStatus = useTaxStore((s) => s.input.filing_status);
   // provisional years have no published forms yet (no blank PDFs / .keys)
@@ -133,10 +133,24 @@ function App() {
     fileInput.onchange = async (e) => {
       const file = (e.target as HTMLInputElement).files?.[0];
       if (!file) return;
-      const text = await file.text();
-      importData(JSON.parse(text));
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new Error('Expected a JSON object');
+        }
+        importData(parsed);
+      } catch (err) {
+        alert('Could not import JSON: ' + (err instanceof Error ? err.message : String(err)));
+      }
     };
     fileInput.click();
+  };
+
+  const handleReset = () => {
+    if (window.confirm('Reset all inputs back to the sample data?')) {
+      reset();
+    }
   };
 
   const downloads = (
@@ -171,7 +185,7 @@ function App() {
           <Stack direction="row" spacing={1}>
             <Button color="inherit" onClick={handleImportJSON}>Import</Button>
             <Button color="inherit" onClick={handleExportJSON}>Export</Button>
-            <Button color="inherit" onClick={reset}>Reset</Button>
+            <Button color="inherit" onClick={handleReset}>Reset</Button>
           </Stack>
         </Toolbar>
       </AppBar>
@@ -182,7 +196,7 @@ function App() {
           </AccordionSummary>
           <AccordionDetails>
             <Typography variant="body2" color="text.secondary" component="div">
-              1. Pick the tax year and filing status (single or married filing jointly), then fill in your tax info in the sections below (W-2, 1099, etc.). Use <strong>+</strong> to add entries, trash icon to remove.
+              1. Pick the tax year and filing status (single, married filing jointly, married filing separately, or head of household), then fill in your tax info in the sections below (W-2, 1099, etc.). Use <strong>+</strong> to add entries, trash icon to remove.
               <br />2. Click <strong>Compute Taxes</strong> to run the computation and see your summary.
               <br />3. Download your filled <strong>PDF forms</strong> or <strong>JSON</strong> output.
               <br />
@@ -222,6 +236,11 @@ function App() {
               <Button variant="contained" size="large" onClick={compute} fullWidth sx={{ mb: 2 }}>
                 Compute Taxes
               </Button>
+              {isStale && (
+                <Alert severity="info" sx={{ mb: 2 }}>
+                  Inputs changed — click <strong>Compute Taxes</strong> to refresh results.
+                </Alert>
+              )}
               <SummaryPanel />
               {fullResult && (
                 <Stack spacing={1} sx={{ mt: 2, display: { xl: 'none' } }}>

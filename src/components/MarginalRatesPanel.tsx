@@ -32,16 +32,15 @@ export default function MarginalRatesPanel() {
           <Accordion key={name} disableGutters>
             <AccordionSummary expandIcon={<ExpandMoreIcon />}>
               <Box
-                onClick={(e) => e.stopPropagation()}
-                sx={{ display: 'flex', justifyContent: 'space-between', width: '100%', mr: 2, userSelect: 'text', cursor: 'text' }}
+                onClick={(e) => { if (window.getSelection()?.toString()) e.stopPropagation(); }}
+                sx={{ display: 'flex', justifyContent: 'space-between', width: '100%', mr: 2, userSelect: 'text' }}
               >
                 <Typography variant="body2" sx={{ fontWeight: 'bold', mr: 3 }}>{name}</Typography>
                 {currentRate && (
                   <Typography
                     variant="body2"
                     component="span"
-                    onClick={(e) => e.stopPropagation()}
-                    sx={{ fontWeight: 'bold', display: 'flex', gap: 2, userSelect: 'text', cursor: 'text' }}
+                    sx={{ fontWeight: 'bold', display: 'flex', gap: 2, userSelect: 'text' }}
                   >
                     <span>Fed {pct(currentRate.federal)}</span>
                     <span>NY {pct(currentRate.ny_state)}</span>
