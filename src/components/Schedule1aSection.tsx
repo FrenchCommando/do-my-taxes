@@ -25,17 +25,16 @@ export default function Schedule1aSection() {
         </Typography>
       </AccordionSummary>
       <AccordionDetails>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Qualified amounts only: tips in an eligible occupation, the overtime premium (the "half" in
-          time-and-a-half), interest on a loan for a new US-assembled personal vehicle. Eligibility is on you.
+        <Typography variant="caption" color="text.secondary" sx={{ mb: 0.75, display: 'block' }}>
+          Qualified amounts only: tips in an eligible occupation, overtime premium (the "half" in time-and-a-half), interest on a new US-assembled personal vehicle loan.
         </Typography>
         {isMfs && (
-          <Alert severity="info" sx={{ mb: 2 }}>
+          <Alert severity="info" sx={{ mb: 0.75 }}>
             Married Filing Separately: tips, overtime, and senior deductions are disallowed under Schedule 1-A.
             Only car loan interest (Part IV) applies.
           </Alert>
         )}
-        <Grid container spacing={1}>
+        <Grid container spacing={0.75}>
           <Grid size={{ xs: 6, sm: 3 }}>
             <NumberField label="Tips (W-2)" value={input.qualified_tips} onChange={(v) => setField('qualified_tips', v)} disabled={isMfs} fullWidth />
           </Grid>
@@ -49,20 +48,22 @@ export default function Schedule1aSection() {
             <NumberField label="Overtime (1099)" value={input.qualified_overtime_1099} onChange={(v) => setField('qualified_overtime_1099', v)} disabled={isMfs} fullWidth />
           </Grid>
         </Grid>
-        <Typography variant="caption" color="text.secondary" sx={{ mt: 2, mb: 1, display: 'block' }}>
-          Vehicle loans (up to 2 on the form)
-        </Typography>
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mt: 1, mb: 0.5 }}>
+          <Typography variant="caption" color="text.secondary">
+            Vehicle loans (up to 2)
+          </Typography>
+          <Button startIcon={<AddIcon />} onClick={addVehicleLoan} variant="outlined" size="small" disabled={input.vehicle_loans.length >= 2}>
+            Add Loan
+          </Button>
+        </Box>
         {input.vehicle_loans.map((loan, index) => (
-          <Box key={index} sx={{ display: 'flex', gap: 1, mb: 1, alignItems: 'center' }}>
-            <TextField label="VIN" size="small" value={loan.VIN} onChange={(e) => updateVehicleLoan(index, { VIN: e.target.value })} sx={{ flex: 1 }} />
-            <NumberField label="Interest paid" value={loan.Interest} onChange={(v) => updateVehicleLoan(index, { Interest: v })} />
-            <NumberField label="Deducted on business schedule" value={loan.DeductedOnBusinessSchedule} onChange={(v) => updateVehicleLoan(index, { DeductedOnBusinessSchedule: v })} />
-            <IconButton onClick={() => removeVehicleLoan(index)} color="error" size="small"><DeleteIcon /></IconButton>
+          <Box key={index} sx={{ display: 'flex', gap: 0.75, mb: 0.5, alignItems: 'center', flexWrap: 'wrap' }}>
+            <TextField label="VIN" size="small" value={loan.VIN} onChange={(e) => updateVehicleLoan(index, { VIN: e.target.value })} sx={{ flex: 1, minWidth: 160 }} />
+            <NumberField label="Interest paid" value={loan.Interest} onChange={(v) => updateVehicleLoan(index, { Interest: v })} sx={{ width: 130 }} />
+            <NumberField label="Business sch. ded." value={loan.DeductedOnBusinessSchedule} onChange={(v) => updateVehicleLoan(index, { DeductedOnBusinessSchedule: v })} sx={{ width: 140 }} />
+            <IconButton onClick={() => removeVehicleLoan(index)} color="error" size="small"><DeleteIcon fontSize="small" /></IconButton>
           </Box>
         ))}
-        <Button startIcon={<AddIcon />} onClick={addVehicleLoan} variant="outlined" size="small" disabled={input.vehicle_loans.length >= 2}>
-          Add Vehicle Loan
-        </Button>
       </AccordionDetails>
     </Accordion>
   );

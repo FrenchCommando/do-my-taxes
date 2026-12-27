@@ -24,10 +24,10 @@ export default function Section1099G() {
       </AccordionSummary>
       <AccordionDetails>
         {entries.map((entry) => (
-          <Box key={entry.id} sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 1, alignItems: 'center', opacity: !marriedFilingJointly && entry.Owner === 'spouse' ? 0.5 : 1 }}>
-            <TextField label="Payer" size="small" value={entry.Payer} onChange={(e) => update1099G(entry.id, { Payer: e.target.value })} sx={{ flex: 1, minWidth: 160 }} />
+          <Box key={entry.id} sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mb: 0.75, alignItems: 'center', opacity: !marriedFilingJointly && entry.Owner === 'spouse' ? 0.5 : 1 }}>
+            <TextField label="Payer" size="small" value={entry.Payer} onChange={(e) => update1099G(entry.id, { Payer: e.target.value })} sx={{ flex: 1, minWidth: 140 }} />
             {(marriedFilingJointly || entry.Owner === 'spouse') && (
-              <FormControl size="small" sx={{ minWidth: 110 }}>
+              <FormControl size="small" sx={{ minWidth: 96 }}>
                 <InputLabel>Owner</InputLabel>
                 <Select value={entry.Owner} label="Owner" onChange={(e) => update1099G(entry.id, { Owner: e.target.value as W2Owner })}>
                   <MenuItem value="self">You</MenuItem>
@@ -35,10 +35,10 @@ export default function Section1099G() {
                 </Select>
               </FormControl>
             )}
-            <NumberField label="Box 1 Unemployment" value={entry.Unemployment} onChange={(v) => update1099G(entry.id, { Unemployment: v })} />
-            <NumberField label="Box 4 Federal tax withheld" value={entry.Federal_tax} onChange={(v) => update1099G(entry.id, { Federal_tax: v })} />
-            <NumberField label="Box 11 State tax withheld" value={entry.State_tax} onChange={(v) => update1099G(entry.id, { State_tax: v })} />
-            <IconButton onClick={() => remove1099G(entry.id)} color="error" size="small"><DeleteIcon /></IconButton>
+            <NumberField label="B1 Unemployment" value={entry.Unemployment} onChange={(v) => update1099G(entry.id, { Unemployment: v })} sx={{ width: 130 }} />
+            <NumberField label="B4 Fed Tax" value={entry.Federal_tax} onChange={(v) => update1099G(entry.id, { Federal_tax: v })} sx={{ width: 115 }} />
+            <NumberField label="B11 State Tax" value={entry.State_tax} onChange={(v) => update1099G(entry.id, { State_tax: v })} sx={{ width: 115 }} />
+            <IconButton onClick={() => remove1099G(entry.id)} color="error" size="small"><DeleteIcon fontSize="small" /></IconButton>
           </Box>
         ))}
         <Button startIcon={<AddIcon />} onClick={add1099G} variant="outlined" size="small">

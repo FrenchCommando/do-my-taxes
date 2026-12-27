@@ -23,58 +23,63 @@ export default function Section1099() {
       </AccordionSummary>
       <AccordionDetails>
         {entries.map((entry) => (
-          <Box key={entry.id} sx={{ mb: 2, p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
-              <TextField label="Institution" size="small" value={entry.Institution} onChange={(e) => update1099(entry.id, { Institution: e.target.value })} sx={{ flex: 1, mr: 1 }} />
-              <IconButton onClick={() => remove1099(entry.id)} color="error" size="small"><DeleteIcon /></IconButton>
+          <Box key={entry.id} sx={{ mb: 1, p: 1, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.75, gap: 0.75 }}>
+              <TextField label="Institution" size="small" value={entry.Institution} onChange={(e) => update1099(entry.id, { Institution: e.target.value })} sx={{ flex: 1 }} />
+              <IconButton onClick={() => remove1099(entry.id)} color="error" size="small"><DeleteIcon fontSize="small" /></IconButton>
             </Box>
-            <Grid container spacing={1}>
-              <Grid size={{ xs: 6, sm: 4, md: 3 }}>
+            <Grid container spacing={0.75}>
+              <Grid size={{ xs: 6, sm: 3, md: 2 }}>
                 <NumberField label="Interest" value={entry.Interest} onChange={(v) => update1099(entry.id, { Interest: v })} fullWidth />
               </Grid>
-              <Grid size={{ xs: 6, sm: 4, md: 3 }}>
-                <NumberField label="US Govt Bond Interest" value={entry.InterestBondsObligations} onChange={(v) => update1099(entry.id, { InterestBondsObligations: v })} fullWidth />
+              <Grid size={{ xs: 6, sm: 3, md: 2 }}>
+                <NumberField label="US Govt Bonds" value={entry.InterestBondsObligations} onChange={(v) => update1099(entry.id, { InterestBondsObligations: v })} fullWidth />
               </Grid>
-              <Grid size={{ xs: 6, sm: 4, md: 3 }}>
-                <NumberField label="Ordinary Dividends" value={entry['Ordinary Dividends']} onChange={(v) => update1099(entry.id, { 'Ordinary Dividends': v })} fullWidth />
+              <Grid size={{ xs: 6, sm: 3, md: 2 }}>
+                <NumberField label="Ord. Divs" value={entry['Ordinary Dividends']} onChange={(v) => update1099(entry.id, { 'Ordinary Dividends': v })} fullWidth />
               </Grid>
-              <Grid size={{ xs: 6, sm: 4, md: 3 }}>
-                <NumberField label="Qualified Dividends" value={entry['Qualified Dividends']} onChange={(v) => update1099(entry.id, { 'Qualified Dividends': v })} fullWidth />
+              <Grid size={{ xs: 6, sm: 3, md: 2 }}>
+                <NumberField label="Qual. Divs" value={entry['Qualified Dividends']} onChange={(v) => update1099(entry.id, { 'Qualified Dividends': v })} fullWidth />
               </Grid>
-              <Grid size={{ xs: 6, sm: 4, md: 3 }}>
-                <NumberField label="Capital Gain Distributions" value={entry['Capital Gain Distributions']} onChange={(v) => update1099(entry.id, { 'Capital Gain Distributions': v })} fullWidth />
+              <Grid size={{ xs: 6, sm: 3, md: 2 }}>
+                <NumberField label="Cap Gain Dist." value={entry['Capital Gain Distributions']} onChange={(v) => update1099(entry.id, { 'Capital Gain Distributions': v })} fullWidth />
               </Grid>
-              <Grid size={{ xs: 6, sm: 4, md: 3 }}>
-                <NumberField label="Foreign Tax Paid" value={entry['Foreign Tax Paid']} onChange={(v) => update1099(entry.id, { 'Foreign Tax Paid': v })} fullWidth />
+              <Grid size={{ xs: 6, sm: 3, md: 2 }}>
+                <NumberField label="Foreign Tax" value={entry['Foreign Tax Paid']} onChange={(v) => update1099(entry.id, { 'Foreign Tax Paid': v })} fullWidth />
               </Grid>
-              <Grid size={{ xs: 6, sm: 4, md: 3 }}>
-                <TextField label="Foreign Country" size="small" value={entry['Foreign Country']} onChange={(e) => update1099(entry.id, { 'Foreign Country': e.target.value })} fullWidth />
+              <Grid size={{ xs: 6, sm: 3, md: 2 }}>
+                <TextField label="Foreign Ctry" size="small" value={entry['Foreign Country']} onChange={(e) => update1099(entry.id, { 'Foreign Country': e.target.value })} fullWidth />
               </Grid>
-              <Grid size={{ xs: 6, sm: 4, md: 3 }}>
+              <Grid size={{ xs: 6, sm: 3, md: 2 }}>
                 <NumberField label="Realized 1256" value={entry.Realized1256} onChange={(v) => update1099(entry.id, { Realized1256: v })} fullWidth />
               </Grid>
-              <Grid size={{ xs: 6, sm: 4, md: 3 }}>
+              <Grid size={{ xs: 6, sm: 3, md: 2 }}>
                 <NumberField label="Unrealized 1256" value={entry.Unrealized1256} onChange={(v) => update1099(entry.id, { Unrealized1256: v })} fullWidth />
               </Grid>
-              <Grid size={{ xs: 6, sm: 4, md: 3 }}>
+              <Grid size={{ xs: 6, sm: 3, md: 2 }}>
                 <NumberField label="Other Income" value={entry['Other Income']} onChange={(v) => update1099(entry.id, { 'Other Income': v })} fullWidth />
               </Grid>
-              <Grid size={{ xs: 6, sm: 4, md: 3 }}>
+              <Grid size={{ xs: 12, sm: 6, md: 4 }}>
                 <TextField label="Other Description" size="small" value={entry['Other Description']} onChange={(e) => update1099(entry.id, { 'Other Description': e.target.value })} fullWidth />
               </Grid>
             </Grid>
 
             {/* Trades sub-section */}
-            <Box sx={{ mt: 2, pl: 1, borderLeft: '3px solid #1976d2' }}>
-              <Typography variant="subtitle2" sx={{ mb: 1, opacity: entry.Trades.length > 0 ? 1 : 0.5 }}>
-                Trades ({entry.Trades.length})
-              </Typography>
+            <Box sx={{ mt: 1, pl: 1, borderLeft: '2px solid', borderColor: 'primary.main' }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: entry.Trades.length > 0 ? 0.5 : 0 }}>
+                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                  Trades ({entry.Trades.length})
+                </Typography>
+                <Button startIcon={<AddIcon />} onClick={() => addTrade(entry.id)} variant="text" size="small">
+                  Add Trade
+                </Button>
+              </Box>
               {entry.Trades.map((trade, ti) => (
-                <Box key={ti} sx={{ mb: 1.5, p: 1.5, bgcolor: 'action.hover', borderRadius: 1 }}>
-                  <Box sx={{ display: 'flex', gap: 1, mb: 1, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <TextField label="Description" size="small" value={trade.SalesDescription} onChange={(e) => updateTrade(entry.id, ti, { SalesDescription: e.target.value })} sx={{ flex: 1, minWidth: 150 }} />
-                    <TextField label="Shares" size="small" value={trade.Shares} onChange={(e) => updateTrade(entry.id, ti, { Shares: e.target.value })} sx={{ width: 100 }} />
-                    <FormControl size="small" sx={{ minWidth: 90 }}>
+                <Box key={ti} sx={{ mb: 0.75, p: 0.75, bgcolor: 'action.hover', borderRadius: 1 }}>
+                  <Box sx={{ display: 'flex', gap: 0.75, mb: 0.75, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <TextField label="Description" size="small" value={trade.SalesDescription} onChange={(e) => updateTrade(entry.id, ti, { SalesDescription: e.target.value })} sx={{ flex: 1, minWidth: 120 }} />
+                    <TextField label="Shares" size="small" value={trade.Shares} onChange={(e) => updateTrade(entry.id, ti, { Shares: e.target.value })} sx={{ width: 85 }} />
+                    <FormControl size="small" sx={{ minWidth: 80 }}>
                       <InputLabel>Term</InputLabel>
                       <Select
                         value={trade.LongShort}
@@ -93,7 +98,7 @@ export default function Section1099() {
                         <MenuItem value="LONG">Long</MenuItem>
                       </Select>
                     </FormControl>
-                    <FormControl size="small" sx={{ minWidth: 70 }}>
+                    <FormControl size="small" sx={{ minWidth: 62 }}>
                       <InputLabel>Box</InputLabel>
                       <Select value={trade.FormCode} label="Box" onChange={(e) => updateTrade(entry.id, ti, { FormCode: e.target.value as Trade['FormCode'] })}>
                         {(trade.LongShort === 'LONG' ? ['D', 'E', 'F'] : ['A', 'B', 'C']).map((c) => (
@@ -101,14 +106,14 @@ export default function Section1099() {
                         ))}
                       </Select>
                     </FormControl>
-                    <IconButton onClick={() => removeTrade(entry.id, ti)} color="error" size="small"><DeleteIcon /></IconButton>
+                    <IconButton onClick={() => removeTrade(entry.id, ti)} color="error" size="small"><DeleteIcon fontSize="small" /></IconButton>
                   </Box>
-                  <Grid container spacing={1}>
+                  <Grid container spacing={0.75}>
                     <Grid size={{ xs: 6, sm: 2.5 }}>
-                      <TextField label="Date Acquired" size="small" value={trade.DateAcquired} onChange={(e) => updateTrade(entry.id, ti, { DateAcquired: e.target.value })} fullWidth />
+                      <TextField label="Acquired" size="small" value={trade.DateAcquired} onChange={(e) => updateTrade(entry.id, ti, { DateAcquired: e.target.value })} fullWidth />
                     </Grid>
                     <Grid size={{ xs: 6, sm: 2.5 }}>
-                      <TextField label="Date Sold" size="small" value={trade.DateSold} onChange={(e) => updateTrade(entry.id, ti, { DateSold: e.target.value })} fullWidth />
+                      <TextField label="Sold" size="small" value={trade.DateSold} onChange={(e) => updateTrade(entry.id, ti, { DateSold: e.target.value })} fullWidth />
                     </Grid>
                     <Grid size={{ xs: 4, sm: 2 }}>
                       <NumberField label="Proceeds" value={trade.Proceeds} onChange={(v) => updateTrade(entry.id, ti, { Proceeds: v })} fullWidth />
@@ -125,9 +130,6 @@ export default function Section1099() {
                   </Grid>
                 </Box>
               ))}
-              <Button startIcon={<AddIcon />} onClick={() => addTrade(entry.id)} variant="text" size="small">
-                Add Trade
-              </Button>
             </Box>
           </Box>
         ))}

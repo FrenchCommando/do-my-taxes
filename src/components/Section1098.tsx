@@ -21,31 +21,35 @@ export default function Section1098() {
       </AccordionSummary>
       <AccordionDetails>
         {entries.map((entry) => (
-          <Box key={entry.id} sx={{ mb: 2, p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
-              <TextField label="Recipient" size="small" value={entry.Recipient} onChange={(e) => update1098(entry.id, { Recipient: e.target.value })} sx={{ flex: 1, mr: 1 }} />
-              <IconButton onClick={() => remove1098(entry.id)} color="error" size="small"><DeleteIcon /></IconButton>
+          <Box key={entry.id} sx={{ mb: 1, p: 1, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 0.75 }}>
+              <Grid container spacing={0.75} sx={{ flex: 1 }}>
+                <Grid size={{ xs: 12, sm: 5 }}>
+                  <TextField label="Recipient" size="small" value={entry.Recipient} onChange={(e) => update1098(entry.id, { Recipient: e.target.value })} fullWidth />
+                </Grid>
+                <Grid size={{ xs: 6, sm: 3.5 }}>
+                  <TextField label="Loan Number" size="small" value={entry.LoanNumber} onChange={(e) => update1098(entry.id, { LoanNumber: e.target.value })} fullWidth />
+                </Grid>
+                <Grid size={{ xs: 6, sm: 3.5 }}>
+                  <NumberField label="Principal Balance" value={entry.PrincipalBalance} onChange={(v) => update1098(entry.id, { PrincipalBalance: v })} fullWidth />
+                </Grid>
+              </Grid>
+              <IconButton onClick={() => remove1098(entry.id)} color="error" size="small"><DeleteIcon fontSize="small" /></IconButton>
             </Box>
-            <Grid container spacing={1} sx={{ mb: 1 }}>
-              <Grid size={{ xs: 6, sm: 4 }}>
-                <TextField label="Loan Number" size="small" value={entry.LoanNumber} onChange={(e) => update1098(entry.id, { LoanNumber: e.target.value })} fullWidth />
-              </Grid>
-              <Grid size={{ xs: 6, sm: 4 }}>
-                <NumberField label="Principal Balance" value={entry.PrincipalBalance} onChange={(v) => update1098(entry.id, { PrincipalBalance: v })} fullWidth />
-              </Grid>
-            </Grid>
-            <Typography variant="caption" color="text.secondary">Payments</Typography>
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.5 }}>
+              <Typography variant="caption" color="text.secondary">Payments ({entry.Payments.length})</Typography>
+              <Button startIcon={<AddIcon />} onClick={() => addMortgagePayment(entry.id)} variant="text" size="small">
+                Add Payment
+              </Button>
+            </Box>
             {entry.Payments.map((p, i) => (
-              <Box key={i} sx={{ display: 'flex', gap: 1, mb: 1, alignItems: 'center' }}>
-                <TextField label="Date" size="small" type="date" value={p.Date} onChange={(e) => updateMortgagePayment(entry.id, i, { Date: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
-                <NumberField label="Interest" value={p.InterestAmount} onChange={(v) => updateMortgagePayment(entry.id, i, { InterestAmount: v })} />
-                <NumberField label="Principal" value={p.PrincipalAmount} onChange={(v) => updateMortgagePayment(entry.id, i, { PrincipalAmount: v })} />
-                <IconButton onClick={() => removeMortgagePayment(entry.id, i)} color="error" size="small"><DeleteIcon /></IconButton>
+              <Box key={i} sx={{ display: 'flex', gap: 0.75, mb: 0.5, alignItems: 'center', flexWrap: 'wrap' }}>
+                <TextField label="Date" size="small" type="date" value={p.Date} onChange={(e) => updateMortgagePayment(entry.id, i, { Date: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} sx={{ width: 145 }} />
+                <NumberField label="Interest" value={p.InterestAmount} onChange={(v) => updateMortgagePayment(entry.id, i, { InterestAmount: v })} sx={{ width: 125 }} />
+                <NumberField label="Principal" value={p.PrincipalAmount} onChange={(v) => updateMortgagePayment(entry.id, i, { PrincipalAmount: v })} sx={{ width: 125 }} />
+                <IconButton onClick={() => removeMortgagePayment(entry.id, i)} color="error" size="small"><DeleteIcon fontSize="small" /></IconButton>
               </Box>
             ))}
-            <Button startIcon={<AddIcon />} onClick={() => addMortgagePayment(entry.id)} variant="text" size="small">
-              Add Payment
-            </Button>
           </Box>
         ))}
         <Button startIcon={<AddIcon />} onClick={add1098} variant="outlined" size="small">

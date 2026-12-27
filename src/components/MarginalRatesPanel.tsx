@@ -21,30 +21,30 @@ export default function MarginalRatesPanel() {
   const { marginal_rates: categories } = marginalRates;
 
   return (
-    <Paper sx={{ p: 2, mt: 2 }}>
-      <Typography variant="h6" sx={{ mb: 1 }}>Marginal Tax Rates</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        The rate on your next dollar of income (or deduction), broken down by federal, NY state, and NYC.
+    <Paper sx={{ p: 1.25 }}>
+      <Typography variant="h6" sx={{ mb: 0.25 }}>Marginal Tax Rates</Typography>
+      <Typography variant="caption" color="text.secondary" sx={{ mb: 1, display: 'block' }}>
+        Rate on your next dollar of income (or deduction): Federal, NY State, NYC.
       </Typography>
       {Object.entries(categories).map(([name, category]) => {
         const currentRate = category.segments[0]?.rates;
         return (
-          <Accordion key={name} disableGutters>
-            <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+          <Accordion key={name} disableGutters sx={{ mb: 0.5 }}>
+            <AccordionSummary expandIcon={<ExpandMoreIcon fontSize="small" />}>
               <Box
                 onClick={(e) => { if (window.getSelection()?.toString()) e.stopPropagation(); }}
-                sx={{ display: 'flex', justifyContent: 'space-between', width: '100%', mr: 2, userSelect: 'text' }}
+                sx={{ display: 'flex', justifyContent: 'space-between', width: '100%', mr: 1, userSelect: 'text', gap: 1, flexWrap: 'wrap' }}
               >
-                <Typography variant="body2" sx={{ fontWeight: 'bold', mr: 3 }}>{name}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 'bold' }}>{name}</Typography>
                 {currentRate && (
                   <Typography
                     variant="body2"
                     component="span"
-                    sx={{ fontWeight: 'bold', display: 'flex', gap: 2, userSelect: 'text' }}
+                    sx={{ fontWeight: 'bold', display: 'flex', gap: 1, userSelect: 'text' }}
                   >
-                    <span>Fed {pct(currentRate.federal)}</span>
+                    <span>F {pct(currentRate.federal)}</span>
                     <span>NY {pct(currentRate.ny_state)}</span>
-                    <span>NYC {pct(currentRate.nyc)}</span>
+                    <span>C {pct(currentRate.nyc)}</span>
                     <span>= {pct(currentRate.combined)}</span>
                   </Typography>
                 )}

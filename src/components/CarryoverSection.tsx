@@ -53,11 +53,10 @@ export default function CarryoverSection() {
         </Typography>
       </AccordionSummary>
       <AccordionDetails>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-          Only fill this in if you had capital losses, excess foreign tax credit, IRA basis, or charitable carryovers
-          from the prior year. Import last year's <code>carryover.json</code> or enter the values manually.
+        <Typography variant="caption" color="text.secondary" sx={{ mb: 0.75, display: 'block' }}>
+          Optional: fill in capital loss, foreign tax credit, IRA basis, or charitable carryovers from last year, or import <code>carryover.json</code>.
         </Typography>
-        <Stack direction="row" spacing={1} sx={{ mb: 2 }}>
+        <Stack direction="row" spacing={0.75} sx={{ mb: 1 }}>
           <Button variant="outlined" size="small" onClick={handleImportCarryover}>
             Import carryover.json
           </Button>
@@ -67,7 +66,7 @@ export default function CarryoverSection() {
             </Button>
           )}
         </Stack>
-        <Grid container spacing={1}>
+        <Grid container spacing={0.75}>
           <Grid size={{ xs: 6, sm: 3 }}>
             <NumberField label="Taxable Income" value={py.taxable_income} onChange={(v) => update({ taxable_income: v })} fullWidth />
           </Grid>

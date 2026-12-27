@@ -26,10 +26,10 @@ export default function CharitableSection() {
       </AccordionSummary>
       <AccordionDetails>
         {Charitable.map((c) => (
-          <Box key={c.id} sx={{ display: 'flex', gap: 1, mb: 1, alignItems: 'center', flexWrap: 'wrap' }}>
+          <Box key={c.id} sx={{ display: 'flex', gap: 0.75, mb: 0.5, alignItems: 'center', flexWrap: 'wrap' }}>
             <TextField label="Entity" size="small" value={c.Entity} onChange={(e) => updateCharitable(c.id, { Entity: e.target.value })} sx={{ flex: 1, minWidth: 140 }} />
-            <NumberField label="Amount" value={c.Amount} onChange={(v) => updateCharitable(c.id, { Amount: v })} />
-            <FormControl size="small" sx={{ minWidth: 110 }}>
+            <NumberField label="Amount" value={c.Amount} onChange={(v) => updateCharitable(c.id, { Amount: v })} sx={{ width: 115 }} />
+            <FormControl size="small" sx={{ minWidth: 105 }}>
               <InputLabel>Type</InputLabel>
               <Select value={c.Type || 'cash'} label="Type" onChange={(e) => updateCharitable(c.id, { Type: e.target.value as CharitableType })}>
                 <MenuItem value="cash">Cash (L11)</MenuItem>
@@ -41,10 +41,10 @@ export default function CharitableSection() {
               label={<Typography variant="body2">DAF</Typography>}
               title="2026+: gifts to donor-advised funds don't count for the non-itemizer deduction"
             />
-            <IconButton onClick={() => removeCharitable(c.id)} color="error" size="small"><DeleteIcon /></IconButton>
+            <IconButton onClick={() => removeCharitable(c.id)} color="error" size="small"><DeleteIcon fontSize="small" /></IconButton>
           </Box>
         ))}
-        <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', mt: 1, flexWrap: 'wrap' }}>
+        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mt: 0.75, flexWrap: 'wrap' }}>
           <Button startIcon={<AddIcon />} onClick={addCharitable} variant="outlined" size="small">
             Add Contribution
           </Button>
@@ -53,6 +53,7 @@ export default function CharitableSection() {
             value={charitableCarryover}
             placeholder={priorCarryover ? `${priorCarryover} (from carryover)` : '0'}
             onChange={(v) => setField('charitable_carryover', v)}
+            sx={{ width: 220 }}
           />
         </Box>
       </AccordionDetails>

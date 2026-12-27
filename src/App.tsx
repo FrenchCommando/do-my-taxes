@@ -35,6 +35,100 @@ function App() {
 
   const theme = useMemo(() => createTheme({
     palette: { mode: isDark ? 'dark' : 'light' },
+    typography: {
+      fontSize: 13,
+      h6: { fontSize: '0.95rem', fontWeight: 600, lineHeight: 1.25 },
+      subtitle2: { fontSize: '0.8rem', fontWeight: 600 },
+      body2: { fontSize: '0.8rem' },
+      caption: { fontSize: '0.72rem' },
+    },
+    components: {
+      MuiAccordion: {
+        defaultProps: { disableGutters: true },
+        styleOverrides: {
+          root: {
+            '&:before': { display: 'none' },
+            borderRadius: 4,
+            border: '1px solid',
+            borderColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)',
+            boxShadow: 'none',
+          },
+        },
+      },
+      MuiAccordionSummary: {
+        styleOverrides: {
+          root: {
+            minHeight: 34,
+            padding: '0 10px',
+            '&.Mui-expanded': { minHeight: 34 },
+          },
+          content: {
+            margin: '5px 0',
+            '&.Mui-expanded': { margin: '5px 0' },
+          },
+        },
+      },
+      MuiAccordionDetails: {
+        styleOverrides: {
+          root: { padding: '4px 10px 8px' },
+        },
+      },
+      MuiOutlinedInput: {
+        styleOverrides: {
+          root: { fontSize: '0.8rem' },
+          input: {
+            '&.MuiInputBase-inputSizeSmall': { padding: '4px 8px', height: '1.3em' },
+          },
+        },
+      },
+      MuiSelect: {
+        styleOverrides: {
+          select: { paddingTop: 4, paddingBottom: 4, minHeight: '1.3em' },
+        },
+      },
+      MuiInputLabel: {
+        styleOverrides: {
+          root: { fontSize: '0.8rem' },
+          sizeSmall: {
+            transform: 'translate(10px, 5px) scale(1)',
+            '&.MuiInputLabel-shrink': { transform: 'translate(10px, -7px) scale(0.75)' },
+          },
+        },
+      },
+      MuiFormHelperText: {
+        styleOverrides: {
+          root: { marginTop: 1, marginLeft: 4, fontSize: '0.68rem', lineHeight: 1.2 },
+        },
+      },
+      MuiButton: {
+        styleOverrides: {
+          sizeSmall: { padding: '2px 8px', fontSize: '0.75rem', minHeight: 26 },
+        },
+      },
+      MuiCheckbox: {
+        styleOverrides: {
+          sizeSmall: { padding: 3 },
+        },
+      },
+      MuiFormControlLabel: {
+        styleOverrides: {
+          root: { marginLeft: -4, marginRight: 8 },
+          label: { fontSize: '0.78rem' },
+        },
+      },
+      MuiAlert: {
+        styleOverrides: {
+          root: { padding: '2px 10px', fontSize: '0.78rem', alignItems: 'center' },
+          icon: { padding: '4px 0', marginRight: 8, fontSize: '1.1rem' },
+          message: { padding: '4px 0' },
+        },
+      },
+      MuiTableCell: {
+        styleOverrides: {
+          sizeSmall: { padding: '2px 6px', fontSize: '0.76rem' },
+        },
+      },
+    },
   }), [isDark]);
 
   const { compute, importData, exportData, reset, fullResult, marginalRates, isStale } = useTaxStore();
@@ -172,25 +266,25 @@ function App() {
     <ThemeProvider theme={theme}>
       <CssBaseline />
       <AppBar position="static">
-        <Toolbar>
+        <Toolbar variant="dense" sx={{ minHeight: 42 }}>
           <Typography variant="h6" sx={{ flexGrow: 1 }}>
             Do My Taxes - {year} ({FILING_STATUS_LABELS[filingStatus]})
           </Typography>
-          <IconButton color="inherit" onClick={() => setDarkMode(!isDark)} sx={{ mr: 1 }}>
-            {isDark ? <LightModeIcon /> : <DarkModeIcon />}
+          <IconButton color="inherit" size="small" onClick={() => setDarkMode(!isDark)} sx={{ mr: 0.5 }}>
+            {isDark ? <LightModeIcon fontSize="small" /> : <DarkModeIcon fontSize="small" />}
           </IconButton>
-          <Button color="inherit" href="https://github.com/FrenchCommando/do-my-taxes" target="_blank" sx={{ mr: 1 }}>
+          <Button color="inherit" size="small" href="https://github.com/FrenchCommando/do-my-taxes" target="_blank" sx={{ mr: 0.5 }}>
             GitHub
           </Button>
-          <Stack direction="row" spacing={1}>
-            <Button color="inherit" onClick={handleImportJSON}>Import</Button>
-            <Button color="inherit" onClick={handleExportJSON}>Export</Button>
-            <Button color="inherit" onClick={handleReset}>Reset</Button>
+          <Stack direction="row" spacing={0.5}>
+            <Button color="inherit" size="small" onClick={handleImportJSON}>Import</Button>
+            <Button color="inherit" size="small" onClick={handleExportJSON}>Export</Button>
+            <Button color="inherit" size="small" onClick={handleReset}>Reset</Button>
           </Stack>
         </Toolbar>
       </AppBar>
-      <Container maxWidth="xl" sx={{ py: 2, maxWidth: { xl: 1850 } }}>
-        <Accordion sx={{ mb: 2 }}>
+      <Container maxWidth="xl" sx={{ py: 1, px: { xs: 1, sm: 1.5 }, maxWidth: { xl: 1850 } }}>
+        <Accordion sx={{ mb: 0.75 }}>
           <AccordionSummary expandIcon={<ExpandMoreIcon />}>
             <Typography variant="body2"><strong>How to use</strong></Typography>
           </AccordionSummary>
@@ -211,12 +305,12 @@ function App() {
             </Typography>
           </AccordionDetails>
         </Accordion>
-        <Typography variant="body2" color="error" sx={{ mb: 2 }}>
+        <Typography variant="caption" color="error" sx={{ mb: 1, display: 'block' }}>
           <strong>Disclaimer:</strong> This tool is not tax advice. Results may contain errors. Consult a qualified tax professional before filing.
         </Typography>
-        <Grid container spacing={2}>
+        <Grid container spacing={1.25}>
           <Grid size={{ xs: 12, lg: 8, xl: 6 }}>
-            <Stack spacing={1}>
+            <Stack spacing={0.75}>
               <FilingSection />
               <W2Section />
               <Section1099 />
@@ -232,18 +326,18 @@ function App() {
             </Stack>
           </Grid>
           <Grid size={{ xs: 12, lg: 4, xl: 3 }}>
-            <Box sx={{ position: { lg: 'sticky' }, top: { lg: 16 } }}>
-              <Button variant="contained" size="large" onClick={compute} fullWidth sx={{ mb: 2 }}>
+            <Box sx={{ position: { lg: 'sticky' }, top: { lg: 8 } }}>
+              <Button variant="contained" size="medium" onClick={compute} fullWidth sx={{ mb: 1 }}>
                 Compute Taxes
               </Button>
               {isStale && (
-                <Alert severity="info" sx={{ mb: 2 }}>
+                <Alert severity="info" sx={{ mb: 1 }}>
                   Inputs changed — click <strong>Compute Taxes</strong> to refresh results.
                 </Alert>
               )}
               <SummaryPanel />
               {fullResult && (
-                <Stack spacing={1} sx={{ mt: 2, display: { xl: 'none' } }}>
+                <Stack spacing={0.75} sx={{ mt: 1, display: { xl: 'none' } }}>
                   <MarginalRatesPanel />
                   {downloads}
                 </Stack>
@@ -256,10 +350,10 @@ function App() {
             </Box>
           </Grid>
           <Grid size={{ xs: 12, xl: 3 }} sx={{ display: { xs: 'none', xl: 'block' } }}>
-            <Box sx={{ position: 'sticky', top: 16 }}>
+            <Box sx={{ position: 'sticky', top: 8 }}>
               <MarginalRatesPanel />
               {fullResult && (
-                <Stack spacing={1} sx={{ mt: 2 }}>
+                <Stack spacing={0.75} sx={{ mt: 1 }}>
                   {downloads}
                 </Stack>
               )}

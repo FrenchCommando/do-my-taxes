@@ -22,8 +22,8 @@ export default function OtherSection() {
       </AccordionSummary>
       <AccordionDetails>
         {Other.map((o) => (
-          <Box key={o.id} sx={{ display: 'flex', gap: 1, mb: 1, alignItems: 'center' }}>
-            <Grid container spacing={1} sx={{ flex: 1 }}>
+          <Box key={o.id} sx={{ display: 'flex', gap: 0.75, mb: 0.5, alignItems: 'center' }}>
+            <Grid container spacing={0.75} sx={{ flex: 1 }}>
               <Grid size={{ xs: 4 }}>
                 <NumberField label="Property Tax" value={o.PropertyTax} onChange={(v) => updateOther(o.id, { PropertyTax: v })} fullWidth />
               </Grid>
@@ -34,16 +34,16 @@ export default function OtherSection() {
                 <NumberField label="Days in NYC" value={o.DaysInNYC} onChange={(v) => updateOther(o.id, { DaysInNYC: v })} fullWidth />
               </Grid>
             </Grid>
-            <IconButton onClick={() => removeOther(o.id)} color="error" size="small"><DeleteIcon /></IconButton>
+            <IconButton onClick={() => removeOther(o.id)} color="error" size="small"><DeleteIcon fontSize="small" /></IconButton>
           </Box>
         ))}
         <Button startIcon={<AddIcon />} onClick={addOther} variant="outlined" size="small">
           Add Entry
         </Button>
-        <Typography variant="caption" color="text.secondary" sx={{ mt: 2, mb: 0.5, display: 'block' }}>
+        <Typography variant="caption" color="text.secondary" sx={{ mt: 1, mb: 0.5, display: 'block' }}>
           Form 6251 — AMT Preference Items / Adjustments (optional)
         </Typography>
-        <Grid container spacing={1}>
+        <Grid container spacing={0.75}>
           <Grid size={{ xs: 12, sm: 4 }}>
             <NumberField label="ISO Exercise Spread (L2i)" value={amt.iso_spread} onChange={(v) => updateAmtAdjustments({ iso_spread: v })} fullWidth />
           </Grid>

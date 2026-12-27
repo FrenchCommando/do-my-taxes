@@ -25,17 +25,17 @@ export default function SummaryPanel() {
   }
 
   return (
-    <Paper sx={{ p: 2 }}>
-      <Typography variant="h6" sx={{ mb: 1 }}>Tax Summary</Typography>
+    <Paper sx={{ p: 1.25 }}>
+      <Typography variant="h6" sx={{ mb: 0.75 }}>Tax Summary</Typography>
       {Object.entries(groups).map(([formKey, items]) => (
-        <Box key={formKey} sx={{ mb: 2 }}>
-          <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 0.5 }}>
+        <Box key={formKey} sx={{ mb: 1 }}>
+          <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: 'block' }}>
             {formKey}
           </Typography>
-          <Divider sx={{ mb: 0.5 }} />
+          <Divider sx={{ mb: 0.25 }} />
           {items.map(([label, value]) => (
-            <Box key={label} sx={{ display: 'flex', justifyContent: 'space-between', py: 0.25 }}>
-              <Typography variant="body2" sx={{ mr: 2 }}>{label}</Typography>
+            <Box key={label} sx={{ display: 'flex', justifyContent: 'space-between', py: 0.1 }}>
+              <Typography variant="body2" sx={{ mr: 1.5 }}>{label}</Typography>
               <Typography variant="body2" sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>
                 {typeof value === 'number'
                   ? (label.includes('fraction') || label.includes('rate')
