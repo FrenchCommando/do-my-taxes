@@ -57,8 +57,9 @@ export default function FilingSection() {
         </Grid>
         {PROVISIONAL_YEARS.includes(year) && (
           <Alert severity="warning" sx={{ mt: 1 }}>
-            {year} is provisional: federal (Rev. Proc. 2025-32) and NYS/NYC tax rates (IT-2105-I 2026) are in,
-            but final IRS/NY return forms and IT-196-I are not published yet, so there is no PDF download.
+            {year} is provisional: federal (Rev. Proc. 2025-32), NYS/NYC tax rates (IT-2105-I 2026), and NY itemized
+            deductions (IT-196-I 2026) are in, but final IRS Schedule A / Form 8949 and NY IT-201 PDFs are not all
+            published yet, so there is no PDF download.
           </Alert>
         )}
         {marriedFilingJointly && (
