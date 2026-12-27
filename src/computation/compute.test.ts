@@ -50,7 +50,7 @@ describe('compute taxes', () => {
     }];
     const { worksheets } = computeAllWithRates(input).result;
     // QDCG worksheet line 3: min(Schedule D line 15, line 16) = 60% of the 1256 gain
-    expect(worksheets['QualifiedDividendsAndCapitalGains'][3]).toBe(6_000);
+    expect((worksheets['QualifiedDividendsAndCapitalGains'] as number[])[3]).toBe(6_000);
   });
 
   it('spouse W2 is ignored when filing single', () => {
@@ -160,7 +160,7 @@ describe('compute taxes', () => {
         'Other Description': '',
       },
     ];
-    input.Charitable = [{ id: 'c1', Entity: 'Charity', Amount: 5000, DonorAdvisedFund: false }];
+    input.Charitable = [{ id: 'c1', Entity: 'Charity', Amount: 5000, Type: 'cash', DonorAdvisedFund: false }];
     input.Other = [{ id: 'o1', PropertyTax: 10000, CoopStateTaxes: 0, DaysInNYC: 365 }];
     const { result, marginalRates } = computeAllWithRates(input);
     noNaN(result.formsState, 'formsState');

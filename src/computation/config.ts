@@ -1,7 +1,7 @@
 // Port of taxes1040 computation/forms_core_2025.py, forms_core_2026.py (CONFIG_{year})
 // and the bracket functions from computation/forms_functions.py
 
-import { k_1040, k_1040s1, k_6251, k_1116 } from './form_names';
+import { k_1040, k_1040s1, k_1040s1a, k_1040sa, k_6251, k_1116, k_it196 } from './form_names';
 
 export type FilingStatus = 'single' | 'married_filing_jointly' | 'married_filing_separately' | 'head_of_household';
 export const FILING_STATUSES: FilingStatus[] = [
@@ -49,7 +49,9 @@ export interface TaxConfig {
   charitable_nonitemizer_limit?: number;
   /** 2026+: Schedule A charitable gifts reduced by this fraction of AGI */
   charitable_agi_floor_rate?: number;
-  /** 2026+: IRC 68 2/37 limitation of itemized deductions */
+  /** 2026+: NY IT-196 charitable gifts reduced by this fraction of federal AGI */
+  ny_charitable_agi_floor_rate?: number;
+  /** 2026+: IRC 68 5.4% limitation of itemized deductions (Schedule A Line 18 worksheet) */
   itemized_limitation_rate?: number;
   ny_standard_deduction: number;
   ny_itemized_deduction_threshold: number;
@@ -428,6 +430,51 @@ const FIELD_MAPS_2025: Record<string, FieldMap> = {
   },
 };
 
+const FIELD_MAPS_2026: Record<string, FieldMap> = {
+  [k_1040]: {
+    '11': ['11_a', '11_b'],
+    '12': '12_e',
+    'charitable_nonitemizer': '12_f',
+    '13': '13_b',        // QBI moved to 13b in 2026
+    '13_b': '13_a',      // Schedule 1-A (line 44) moved to 13a in 2026
+    '7_n': null,
+    '7_value': '7_a',
+    '24': ['24_a', '24_c'],  // 2026 split line 24 into 24a (total tax), 24b (Form 1062), 24c
+    '26': '26_value',
+    '28': '28_value',
+    '32': ['32_a', '32_c'],  // 2026 split line 32 into 32a, 32b (Sch 3-A), 32c
+  },
+  [k_1040s1]: {
+    '7': '7_value',
+  },
+  [k_1040s1a]: {
+    '4_c': '5', '5': '7', '6': '8', '7': '9', '8': '10', '9': '11',
+    '10': '12', '11': '13', '12': '14', '13': '15',
+    '14_a': '17', '14_b': '19', '14_c': '20', '15': '21', '16': '22',
+    '17': '23', '18': '24', '19': '25', '20': '26', '21': '27',
+    '22a_vin': '28a_vin', '22a_deducted': '28a_deducted', '22a_value': '28a_value',
+    '22b_vin': '28b_vin', '22b_deducted': '28b_deducted', '22b_value': '28b_value',
+    '23': '29', '24': '30', '25': '31', '26': '32', '27': '33', '28': '34', '29': '35', '30': '36',
+    '31': '37', '32': '38', '33': '39', '34': '40', '35': '41', '36_a': '42_a', '36_b': '42_b', '37': '43',
+    '38': '44',
+  },
+  [k_1040sa]: {
+    '13': '14',
+    '14': '15',
+    '15': '16',
+    '16': '17_z',
+    '17': '18',
+  },
+  [k_6251]: FIELD_MAPS_2025[k_6251],
+  [k_1116]: FIELD_MAPS_2025[k_1116],
+  [k_it196]: {
+    '16_value': '16_a',
+    '17': '16_c',
+    '18': '16_d',
+    '17_total': '17',
+  },
+};
+
 // Schedule 1-A (2025-2028, OBBBA): amounts are fixed in the law, not inflation-adjusted
 const SCHEDULE_1A = {
   schedule_1a: true,
@@ -568,10 +615,11 @@ export const CONFIG_2025: TaxConfig = {
 
 /**
  * 2026: federal amounts from Rev. Proc. 2025-32 (incl. OBBBA amendments), HSA from Rev. Proc. 2025-19,
- * SALT from IRC 164(b)(7), NYS/NYC rate schedules and recapture worksheets from IT-2105-I (2026).
- * New OBBBA rules: AMT exemption phaseout at 50%, non-itemizer charitable deduction, 0.5% AGI floor on
- * itemized charitable gifts, IRC 68 2/37 limitation.
- * PROVISIONAL: forms not final (2025 field names), IT-196 threshold/rules are 2025 placeholders.
+ * SALT from IRC 164(b)(7), NYS/NYC rate schedules and recapture worksheets from IT-2105-I (2026),
+ * and NY IT-196 thresholds + 0.5% charitable floor from IT-196 / IT-196-I (2026).
+ * New OBBBA rules: AMT exemption phaseout at 50%, non-itemizer charitable deduction (1040 line 12f),
+ * 0.5% AGI floor on itemized charitable gifts (Schedule A line 15 & NY IT-196 lines 18a-19),
+ * IRC 68 5.4% limitation (Schedule A Line 18 worksheet).
  */
 export const CONFIG_2026: TaxConfig = {
   year: '2026',
@@ -593,9 +641,10 @@ export const CONFIG_2026: TaxConfig = {
   salt_phaseout_start: 505_000,  // 101% of 2025
   salt_phaseout_rate: 0.30,
   salt_floor: 10_000,
-  charitable_nonitemizer_limit: 1_000,  // not to donor-advised funds, $2,000 MFJ
+  charitable_nonitemizer_limit: 1_000,  // not to donor-advised funds, $2,000 MFJ (1040 line 12f)
   charitable_agi_floor_rate: 0.005,
-  itemized_limitation_rate: 2 / 37,
+  ny_charitable_agi_floor_rate: 0.005,
+  itemized_limitation_rate: 0.054,  // 2026 Schedule A Line 18 worksheet line 8 (5.4%)
   mortgage_limit: 750_000,
   ny_mortgage_limit: 1_000_000,
   hsa_max_contribution: 4_400,  // self-only
@@ -604,9 +653,9 @@ export const CONFIG_2026: TaxConfig = {
   social_security_max_withholding: 11_439.00,  // 6.2% of the $184,500 wage base, per person
   additional_medicare_threshold: 200_000,
   niit_threshold: 200_000,
-  // NY / NYC: IT-2105-I (2026); ny_itemized_deduction_threshold is provisional (2025) until IT-196-I is published
+  // NY / NYC: IT-2105-I (2026) and IT-196-I (2026)
   ny_standard_deduction: 8_000,
-  ny_itemized_deduction_threshold: 340_700,
+  ny_itemized_deduction_threshold: 349_750,
   ny_itemized_adjustment_start: 100_000,
   nyc_school_fixed_credit: 63,
   nyc_school_rate_reduction_threshold: 12_000,
@@ -636,7 +685,8 @@ export const CONFIG_2026: TaxConfig = {
       niit_threshold: 250_000,
       ctc_phaseout_start: 400_000,
       ...SCHEDULE_1A_MFJ,
-      ...NY_MFJ_2025,  // IT-2105-I (2026) values match; ny_itemized_deduction_threshold provisional
+      ...NY_MFJ_2025,
+      ny_itemized_deduction_threshold: 419_700,  // IT-196-I (2026)
       fed_brackets: [24_800, 100_800, 211_400, 403_550, 512_450, 768_700],
     },
     head_of_household: {
@@ -648,7 +698,7 @@ export const CONFIG_2026: TaxConfig = {
       qualified_div_0pct: 66_200,
       qualified_div_20pct: 579_600,
       ny_standard_deduction: 11_200,
-      ny_itemized_deduction_threshold: 374_800,
+      ny_itemized_deduction_threshold: 384_750,  // IT-196-I (2026)
       ny_itemized_adjustment_start: 150_000,
       nyc_school_rate_reduction_threshold: 14_400,
       nyc_school_rate_reduction_base: 25,
@@ -671,17 +721,16 @@ export const CONFIG_2026: TaxConfig = {
       capital_loss_limit: 1_500,
       additional_medicare_threshold: 125_000,
       niit_threshold: 125_000,
-      ny_itemized_deduction_threshold: 204_400,
+      ny_itemized_deduction_threshold: 209_850,  // IT-196-I (2026)
       fed_brackets: [12_400, 50_400, 105_700, 201_775, 256_225, 384_350],
     },
   },
-  trades_per_page_limit: 11,  // 2025 value, recheck on the final 2026 f8949
+  trades_per_page_limit: 11,  // recheck on the final 2026 f8949
   form_6251_line_1_split: true,
   form_1040_split_dependent_name: true,
   ...SCHEDULE_1A,
   senior_birth_cutoff: '1962-01-02',
-  // PROVISIONAL: 2025 layout until the final 2026 PDFs are mapped
-  field_maps: FIELD_MAPS_2025,
+  field_maps: FIELD_MAPS_2026,
 };
 
 export const YEAR_CONFIGS: Record<TaxYear, TaxConfig> = {

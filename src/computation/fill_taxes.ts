@@ -254,6 +254,7 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
   const amtPhaseoutRate = config.amt_phaseout_rate ?? 0.25;
   const charitableNonitemizerLimit = config.charitable_nonitemizer_limit ?? 0;
   const charitableAgiFloorRate = config.charitable_agi_floor_rate ?? 0;
+  const nyCharitableAgiFloorRate = config.ny_charitable_agi_floor_rate ?? 0;
   const itemizedLimitationRate = config.itemized_limitation_rate ?? 0;
 
   const formsState: FormsState = {};
@@ -1761,6 +1762,7 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
     } else {
       pushToDict(f, '34', nyStandardDeduction);
       delete formsState[k_it196];
+      delete summaryInfo[`${k_it196} 18b NY charitable gifts below the AGI floor`];
     }
     if ('34' in f) summaryInfo[`${k_it201} 34 Standard/Itemized deduction`] = f['34'];
     pushToDict(f, '35', Math.max(0, (f['33'] || 0) - (f['34'] || 0)));
@@ -1859,7 +1861,7 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
     }
     pushSum(f, '15', ['10', '11', '12', '14']);
 
-    // gifts (IT-196 lines 16-19): 16 cash, 17 other than cash, 18 carryover
+    // gifts (IT-196 lines 16-19; 2026+: 16a cash, 16c non-cash, 16d carryover, 17 sum, 18a/18b 0.5% floor, 19 net)
     const nyCharitableCash = charitableGifts
       .filter(gift => (gift['Type'] ?? 'cash') !== 'non_cash')
       .reduce((total, gift) => total + (gift['Amount'] || 0), 0);
@@ -1871,6 +1873,16 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
     pushToDict(f, '17', nyCharitableNonCash);
     pushToDict(f, '18', nyCharitableCarryover);
     pushSum(f, '19', ['16_value', '17', '18']);
+    if (nyCharitableAgiFloorRate && (f['19'] || 0) > 0) {
+      const nyCharitableTotal = f['19'];
+      pushToDict(f, '17_total', nyCharitableTotal);
+      pushToDict(f, '18_a', it201['19'] || 0);
+      const nyCharitableFloorRaw = (it201['19'] || 0) * nyCharitableAgiFloorRate;
+      pushToDict(f, '18_b', nyCharitableFloorRaw);
+      const nyCharitableFloor = Math.min(nyCharitableTotal, nyCharitableFloorRaw);
+      summaryInfo[`${k_it196} 18b NY charitable gifts below the AGI floor`] = bankersRound(nyCharitableFloor);
+      f['19'] = rounded(nyCharitableTotal - nyCharitableFloor);
+    }
 
     buildNYLine40Worksheet();
     buildNYLine41Worksheet();
@@ -1899,7 +1911,10 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
     const it196 = existing(k_it196);
     const sumOf = (keys: string[]) => keys.reduce((total, key) => total + (it196[key] || 0), 0);
     ws[1] = sumOf(['4', '9', '15', '19', '20', '28', '39']);
-    ws[2] = sumOf(['4', '14', '16_value', '20', '29', '30', '37']);
+    // 2026 IT-196-I removed qualified contributions (old line 16a) from Line 40 worksheet line 2
+    ws[2] = sumOf(nyCharitableAgiFloorRate
+      ? ['4', '14', '20', '29', '30', '37']
+      : ['4', '14', '16_value', '20', '29', '30', '37']);
     if (ws[1] <= ws[2]) {
       summaryInfo[`${w_ny_line40_itemized_deductions} 10 Total itemized deductions`] = ws[1];
       pushToDict(it196, '40', ws[1]);

@@ -181,8 +181,9 @@ interface Metrics {
    * deductions (the limitation is 2/37 of the smaller). NaN when the worksheet isn't used. */
   irc68_income_over: number;
   irc68_over_itemized: number;
-  /** 2026+: Schedule A gifts minus the 0.5% AGI floor (NaN before 2026) */
+  /** 2026+: Schedule A and NY IT-196 gifts minus the 0.5% AGI floor (NaN before 2026) */
   charitable_over_floor: number;
+  ny_charitable_over_floor: number;
   ny_agi: number;
   ny_taxable: number;
   federal_agi_ny: number;
@@ -247,6 +248,9 @@ function run(baseData: D, config: TaxConfig, change: Change | null, amount: numb
     irc68_over_itemized: itemizedLimitation ? limitation[4] - limitation[1] : NaN,
     charitable_over_floor: config.charitable_agi_floor_rate
       ? giftTotal - (f1040['11'] || 0) * config.charitable_agi_floor_rate
+      : NaN,
+    ny_charitable_over_floor: config.ny_charitable_agi_floor_rate
+      ? giftTotal - (it201['19'] || 0) * config.ny_charitable_agi_floor_rate
       : NaN,
     ny_agi: it201['33'] || 0,
     ny_taxable: it201['37'] || 0,
@@ -477,14 +481,19 @@ function thresholds(config: TaxConfig): Threshold[] {
   }
   if (config.itemized_limitation_rate) {
     const topBracket = formatDollars(config.fed_brackets[config.fed_brackets.length - 1]);
+    const limPct = `${config.itemized_limitation_rate * 100}%`;
     result.push(
       ['irc68_income_over', 0, `IRC 68 itemized deduction limitation begins (income before deductions over $${topBracket})`, 'itemizing'],
-      ['irc68_over_itemized', 0, `IRC 68 limitation reaches 2/37 of all itemized deductions (income over $${topBracket} exceeds them)`, 'itemizing'],
+      ['irc68_over_itemized', 0, `IRC 68 limitation reaches ${limPct} of all itemized deductions (income over $${topBracket} exceeds them)`, 'itemizing'],
     );
   }
   if (config.charitable_agi_floor_rate) {
     result.push(['charitable_over_floor', 0,
       `Charitable gifts reach the ${config.charitable_agi_floor_rate * 100}% AGI floor`, 'itemizing']);
+  }
+  if (config.ny_charitable_agi_floor_rate) {
+    result.push(['ny_charitable_over_floor', 0,
+      `NY charitable gifts reach the ${config.ny_charitable_agi_floor_rate * 100}% AGI floor`, 'ny_itemizing']);
   }
   result.push(['ny_agi', config.ny_itemized_adjustment_start + 50_000,
     `NY itemized deduction adjustment fully phased in (NYAGI $${formatDollars(config.ny_itemized_adjustment_start + 50_000)})`, 'ny_itemizing']);
