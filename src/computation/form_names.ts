@@ -22,6 +22,7 @@ export const k_it196 = 'ny/it196_fill_in';
 // Worksheet keys
 export const w_qualified_dividends_and_capital_gains = 'QualifiedDividendsAndCapitalGains';
 export const w_child_tax_credit_dependents = 'ChildTaxCreditAndCreditForOtherDependents';
+export const w_required_annual_payment = 'RequiredAnnualPayment';  // Form 2210 Part I
 export const w_mortgage_interest_deduction = 'MortgageInterestDeduction';
 export const w_salt_deduction = 'SALTDeduction';  // Schedule A line 5e
 export const w_itemized_limitation = 'ItemizedDeductionLimitation';  // Schedule A line 17, IRC 68 (2026+)

@@ -63,18 +63,23 @@ The input follows the structure from taxes1040 `input_data/{year}/input.json`:
 ```
 year            - '2025' | '2026' (UI-only, picks the config)
 filing_status   - 'single' | 'married_filing_jointly' | 'married_filing_separately' | 'head_of_household'
-spouse          - first_name, initial, last_name, ssn, occupation, presidential_election, birth_date (MFJ)
-birth_date      - optional, Schedule 1-A senior deduction & NY IT-201 line 29 pension exclusion
+spouse          - first_name, initial, last_name, ssn, occupation, presidential_election, birth_date, blind (MFJ)
+blind           - additional standard deduction (with birth_date for 65+), 1040 line 12d
+birth_date      - optional, 65+ standard deduction, Schedule 1-A senior deduction & NY IT-201 line 29 pension exclusion
 dependents[]    - optional list of dependents (first_name, last_name, ssn, relationship, child_tax_credit, credit_for_other_dependents)
                   -> Form 1040 dependent table, CTC/ODC (line 19), ACTC (line 28), NY IT-201 line 36 ($1,000/dep)
 W2[]            - employer info, wages, taxes withheld, state/local, Owner ('self' | 'spouse')
 1099[]          - interest, dividends, foreign tax, trades[], 1256 contracts
+                  trade OrdinaryIncome (ESPP discount taxed as pay -> 1040 line 1h, Form 8949 code B),
+                  OrdinaryIncomeOnW2 (already in W-2 wages: only the 8949 adjustment)
 1099R[]         - GrossDistribution (box 1), TaxableAmount (box 2a), DistributionCode (box 7), IRA, RothConversion,
                   Federal_tax / State_tax / Local_tax (boxes 4, 14, 17), Payer, Owner -> 1040 lines 4/5, Form 8606, NY line 29
-1099G[]         - Unemployment (box 1), Federal_tax (box 4), State_tax (box 11), Payer, Owner
+1099G[]         - Unemployment (box 1), StateRefund (box 2, taxable part from the prior_year deductions), Federal_tax (box 4), State_tax (box 11), Payer, Owner
                   -> Schedule 1 line 7, IT-201 line 14 (spouse entries count only on a joint return, like W2s)
 1098[]          - mortgage payments[], principal balance, lender info
-EstimatedIncomeTax  - Federal[] and State[] payments with dates/amounts
+EstimatedIncomeTax  - Federal[] and State[] payments with dates/amounts (State ones deducted when the Date is in the tax year)
+PriorYearStateTaxPaid[] - Date/Amount of last year's NY tax paid this year: deducted, not an IT-201 line 75 payment
+medical_expenses - Schedule A line 1, IT-196 line 1
 Charitable[]    - entity name + amount + Type ('cash' | 'non_cash') + DonorAdvisedFund
 charitable_carryover - optional prior-year charitable contribution carryover (Schedule A line 13, IT-196 line 18)
 ira_nondeductible_contributions / ira_prior_basis / ira_year_end_value
@@ -82,7 +87,8 @@ ira_nondeductible_contributions / ira_prior_basis / ira_year_end_value
 amt_adjustments - optional Form 6251 preference items (iso_spread -> 2i, private_activity_bond_interest -> 2g, other -> 3, or raw 2b..2t/3)
 Other[]         - property tax, co-op taxes, days in NYC
 prior_year      - optional carryover (taxable income, Schedule D net short/long-term, loss deduction,
-                  foreign_tax_carryovers, ira_basis, charitable_carryover)
+                  foreign_tax_carryovers, ira_basis, charitable_carryover; total_tax + adjusted_gross_income for
+                  Form 2210; itemized_deductions (0 = standard), standard_deduction, salt_paid, salt_deduction for a refund)
 health_savings_account*  - Form 8889 (coverage, contributions, distributions, qualified medical expenses
                   (null = all qualified), exceptions, testing period income)
 qualified_tips / qualified_tips_business / qualified_overtime / qualified_overtime_1099 / vehicle_loans[]
@@ -129,7 +135,7 @@ npm run test:watch # watch mode
 
 Tests:
 - `src/computation/compute.test.ts` — verifies no NaN values across hand-built inputs (default for each year x filing status, empty, no W2 with various income types) plus a few regressions
-- `src/computation/scenarios.test.ts` — scenario tests copied from `taxes1040/tests/scenarios/{2025,2026}/`, comparing summary (values and exact key set) and carryover output against the Python reference. Fixtures live in `tests/scenarios/<year>/` (outside `src/`, not bundled in production). To refresh: copy the year folders from taxes1040 again
+- `src/computation/scenarios.test.ts` — scenario tests copied from `taxes1040/tests/scenarios/{2025,2026}/`, comparing summary (values and exact key set), every form field (`data.json`) and carryover output against the Python reference. Fixtures live in `tests/scenarios/<year>/` (outside `src/`, not bundled in production). To refresh: copy the year folders from taxes1040 again
 - `src/computation/pdf_filler.test.ts` — every `.keys` annotation in `public/forms/2025` resolves to a widget of its blank PDF
 
 ### Rounding: banker's rounding (round half to even)

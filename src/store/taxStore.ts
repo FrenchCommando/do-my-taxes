@@ -90,6 +90,11 @@ interface TaxStore {
   updateEstimatedPayment: (type: 'Federal' | 'State', index: number, data: Partial<EstimatedPayment>) => void;
   removeEstimatedPayment: (type: 'Federal' | 'State', index: number) => void;
 
+  // Last year's NY tax paid this year
+  addPriorYearStateTax: () => void;
+  updatePriorYearStateTax: (index: number, data: Partial<EstimatedPayment>) => void;
+  removePriorYearStateTax: (index: number) => void;
+
   // Charitable
   addCharitable: () => void;
   updateCharitable: (id: string, data: Partial<CharitableContribution>) => void;
@@ -290,6 +295,22 @@ export const useTaxStore = create<TaxStore>()(
             },
           })),
 
+        addPriorYearStateTax: () =>
+          editInput((input) => ({
+            ...input,
+            PriorYearStateTaxPaid: [...input.PriorYearStateTaxPaid, { Date: '', Amount: 0 }],
+          })),
+        updatePriorYearStateTax: (index, data) =>
+          editInput((input) => ({
+            ...input,
+            PriorYearStateTaxPaid: input.PriorYearStateTaxPaid.map((p, i) => (i === index ? { ...p, ...data } : p)),
+          })),
+        removePriorYearStateTax: (index) =>
+          editInput((input) => ({
+            ...input,
+            PriorYearStateTaxPaid: input.PriorYearStateTaxPaid.filter((_, i) => i !== index),
+          })),
+
         addCharitable: () =>
           editInput((input) => ({
             ...input,
@@ -339,10 +360,11 @@ export const useTaxStore = create<TaxStore>()(
     },
     {
       name: 'tax-input-storage',
-      version: 5,
+      version: 6,
       // only the input is persisted; results are recomputed on demand
       partialize: (s) => ({ input: s.input }),
-      // v3 added MFJ / 2026 / Schedule 1-A / HSA fields, v4 1099-R / 1099-G: keep the user's data, fill in the new fields
+      // v3 added MFJ / 2026 / Schedule 1-A / HSA fields, v4 1099-R / 1099-G,
+      // v6 state refund, prior-year state tax, medical, blind: keep the user's data, fill in the new fields
       migrate: (persisted, version) => ({
         input: version >= 2 && persisted && typeof persisted === 'object' && 'input' in persisted
           ? normalizeInput((persisted as { input: Partial<TaxInput> }).input)

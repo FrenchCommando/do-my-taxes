@@ -1,5 +1,5 @@
 // Faithful port of taxes1040/computation/forms_core_impl.py fill_taxes()
-// Single or married filing jointly, no dependents, resident
+// Resident only
 
 import {
   k_1040, k_1040s1, k_1040s1a, k_1040s2, k_1040s3, k_1040sa, k_1040sb, k_1040sd,
@@ -8,7 +8,7 @@ import {
   w_qualified_dividends_and_capital_gains, w_child_tax_credit_dependents, w_itemized_limitation,
   w_mortgage_interest_deduction, w_salt_deduction, w_capital_loss_carryover,
   w_ny_line40_itemized_deductions, w_ny_line41_itemized_deductions_subtractions,
-  w_ny_line46_itemized_deduction_adjustments, w_schedule_b_1116,
+  w_ny_line46_itemized_deduction_adjustments, w_schedule_b_1116, w_required_annual_payment,
 } from './form_names';
 import { resolveConfig } from './config';
 import type { FieldMap, FilingStatus, TaxConfig } from './config';
@@ -47,6 +47,14 @@ interface PriorYear {
   foreign_tax_carryovers?: FtcCarryoverBucket[];
   ira_basis?: number;
   charitable_carryover?: number;
+  // Form 2210 line 8
+  adjusted_gross_income?: number;
+  total_tax?: number;
+  // state refund worksheet
+  itemized_deductions?: number;  // 0 with the standard deduction
+  standard_deduction?: number;
+  salt_paid?: number;  // Schedule A line 5d
+  salt_deduction?: number;  // Schedule A line 5e
 }
 
 const FILING_STATUS_BOXES: Record<FilingStatus, string> = {
@@ -219,15 +227,60 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
     + sumEntries(governmentPayments, 'State_tax');
   const localTax = sumW2('Local_tax') + sumEntries(retirementDistributions, 'Local_tax');
 
+  // State and local income taxes paid during the year (Schedule A line 5a, IT-196 line 5): withholding plus the
+  // estimated payments made by December 31 (the January one is deducted the year it is paid).
+  // PriorYearStateTaxPaid: last year's NY tax paid this year (January estimated payment, balance due with the return),
+  // deductible this year but not a payment of this year's NY tax (IT-201 line 75).
+  // Dates are YYYY-MM-DD (date inputs) or YYYY/MM/DD (taxes1040 files).
+  const stateLocalIncomeTaxPaid = stateTax + localTax
+    + sumEntries(
+      [...(d['EstimatedIncomeTax']?.['State'] || []), ...(d['PriorYearStateTaxPaid'] || [])]
+        .filter((payment: D) => String(payment['Date']).slice(0, 4) === year),
+      'Amount',
+    );
+
+  /** State and Local Income Tax Refund Worksheet (Schedule 1 line 1): the refund (1099-G box 2) is taxable up to
+   * the benefit last year's deduction gave. The income tax rather than sales tax deduction is assumed. */
+  function taxableStateRefund(): number {
+    const refund = sumEntries(governmentPayments, 'StateRefund');
+    if (refund === 0) return 0;
+    const benefitKeys = ['itemized_deductions', 'standard_deduction', 'salt_paid', 'salt_deduction'] as const;
+    const missing = benefitKeys.filter(key => priorYear?.[key] === undefined);
+    if (missing.length > 0) {
+      throw new Error(`A 1099-G state refund (box 2) needs last year's deductions in Prior Year Carryover: ${missing.join(', ')}`);
+    }
+    const [itemized, standard, saltPaid, saltDeduction] = benefitKeys.map(key => priorYear![key] as number);
+    if (itemized === 0) return 0;  // standard deduction last year: no benefit from the state tax
+    const aboveCap = Math.max(0, saltPaid - saltDeduction);
+    return Math.max(0, Math.min(refund - aboveCap, itemized - standard));
+  }
+  const stateRefundTaxable = taxableStateRefund();
+
   const charitableGifts: D[] = d['Charitable'] || [];
   const otherEntries: D[] = d['Other'] || [];
   const entries1099: D[] = d['1099'] || [];
   const has1099 = entries1099.length > 0;
+
+  // Pay included in stock sales (ESPP discount): trade key OrdinaryIncome, on Form 1040 line 1h unless a W-2 already
+  // reports it (OrdinaryIncomeOnW2). It raises the basis on Form 8949 (code B) either way.
+  const tradeOrdinaryIncome = entries1099
+    .flatMap((entry): D[] => entry['Trades'] || [])
+    .filter(trade => !trade['OrdinaryIncomeOnW2'])
+    .reduce((total, trade) => total + (trade['OrdinaryIncome'] || 0), 0);
+
+  /** Form 8949 columns (f) and (g): wash sale (W) and ordinary income missing from the reported basis (B). */
+  function tradeAdjustment(trade: D): { code: string; amount: number } {
+    const washSale = trade['WashSaleValue'] || 0;
+    const ordinaryIncome = trade['OrdinaryIncome'] || 0;
+    if (ordinaryIncome === 0) return { code: trade['WashSaleCode'] ?? '', amount: washSale };
+    return { code: washSale ? 'BW' : 'B', amount: washSale - ordinaryIncome };
+  }
+
   // Schedule D is built for any 1099 (taxes1040 always sets its `scheduleD` input flag); derived here so callers
   // can't pass a flag that disagrees with the forms actually built
   const scheduleDFiled = has1099;
   let dividendsQualified: number | null = null;
-  const additionalIncome = unemployment > 0;  // Schedule 1 Part I
+  const additionalIncome = unemployment > 0 || stateRefundTaxable > 0;  // Schedule 1 Part I
   const healthSavingsAccount: boolean = d['health_savings_account'] || false;
   let capitalGains: number | null = null;
   let contract1256 = false;
@@ -244,11 +297,20 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
 
   const emptyTotals = (): TradeTotals => ({ Proceeds: 0, Cost: 0, Adjustment: 0, Gain: 0 });
   const sumTrades: SumTrades = {
-    SHORT: { A: emptyTotals(), B: emptyTotals(), C: emptyTotals() },
-    LONG: { D: emptyTotals(), E: emptyTotals(), F: emptyTotals() },
+    // *_adjusted: covered trades with an adjustment, on Form 8949 -> lines 1b/8b instead of 1a/8a
+    SHORT: { A: emptyTotals(), A_adjusted: emptyTotals(), B: emptyTotals(), C: emptyTotals() },
+    LONG: { D: emptyTotals(), D_adjusted: emptyTotals(), E: emptyTotals(), F: emptyTotals() },
   };  // from 8949 to fill 1040sd
 
-  const standardDeduction = config.standard_deduction;
+  // additional standard deduction for each person age 65+ and each blind person (birth_date, blind)
+  const standardDeductionBoxes: Record<string, true> = {};
+  const deductionPeople: [string, D][] = marriedFilingJointly ? [['self', d], ['spouse', spouse]] : [['self', d]];
+  for (const [who, person] of deductionPeople) {
+    if ((person['birth_date'] || '9999-12-31') < config.senior_birth_cutoff) standardDeductionBoxes[`${who}_born_before`] = true;
+    if (person['blind']) standardDeductionBoxes[`${who}_blind`] = true;
+  }
+  const standardDeduction = config.standard_deduction
+    + Object.keys(standardDeductionBoxes).length * config.additional_standard_deduction;
   const qualifiedBusinessDeduction = 0;
   // 2026+ (OBBBA) settings; the defaults reproduce the 2024-2025 rules
   const amtPhaseoutRate = config.amt_phaseout_rate ?? 0.25;
@@ -379,6 +441,7 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
       });
     }
     summaryInfo[`${k_1040} Filing status`] = filingStatus;
+    Object.assign(f, standardDeductionBoxes);
 
     if (d['virtual_currency']) {
       pushToDict(f, 'virtual_currency_y', true);
@@ -413,6 +476,11 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
     }
 
     pushToDict(f, '1_a', wages);
+    if (tradeOrdinaryIncome) {
+      f['1_h_type'] = 'ESPP';
+      pushToDict(f, '1_h', tradeOrdinaryIncome);
+      summaryInfo[`${k_1040} 1h Ordinary income from stock sales (ESPP)`] = f['1_h'];
+    }
     pushSum(f, '1_z', ['1_a', '1_b', '1_c', '1_d', '1_e', '1_f', '1_g', '1_h']);
 
     if (has1099) {
@@ -515,7 +583,9 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
     if (!('15' in f)) f['15'] = 0;  // 'If zero or less, enter -0-'
     summaryInfo[`${k_1040} 15 Taxable income`] = f['15'];
 
-    if (dividendsQualified) {
+    // the worksheet applies with qualified dividends (line 3a) or a net capital gain (Schedule D lines 15, 16 > 0)
+    const scheduleD = existing(k_1040sd);
+    if (dividendsQualified || Math.min(scheduleD['15'] || 0, scheduleD['16'] || 0) > 0) {
       buildQualifiedDividendsWorksheet();  // enters value in 16
     } else {
       pushToDict(f, '16', computation(f['15']));
@@ -550,7 +620,7 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
         actc = Math.min(
           remainingForActc,
           numCtc * (config.ctc_refundable_max ?? 1_700),
-          rounded(0.15 * Math.max(0, wages - 2_500)),
+          rounded(0.15 * Math.max(0, (f['1_z'] || 0) - 2_500)),
         );
       }
       worksheets[w_child_tax_credit_dependents] = {
@@ -714,6 +784,10 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
   function buildForm1040s1() {
     const f = form(k_1040s1);
     pushNameSsn(f);
+    pushToDict(f, '1', stateRefundTaxable);
+    if (stateRefundTaxable > 0) {
+      summaryInfo[`${k_1040s1} 1 Taxable state and local income tax refund`] = f['1'];
+    }
     pushToDict(f, '7', unemployment);  // unemployment compensation (1099-G box 1)
     if (unemployment > 0) summaryInfo[`${k_1040s1} 7 Unemployment compensation`] = unemployment;
     if (k_8889 in formsState) {
@@ -944,7 +1018,7 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
       pushToDict(f, '5_a_y', true);
       pushToDict(f, '5_a', d['deduct_sales_tax_amount'] || 0);
     } else {
-      pushToDict(f, '5_a', stateTax + localTax);
+      pushToDict(f, '5_a', stateLocalIncomeTaxPaid);
     }
 
     const propertyTax = otherEntries.reduce((total, line) => total + (line['PropertyTax'] || 0), 0);
@@ -1042,15 +1116,17 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
       const totals = sumTrades[lsKey][boxIndex];
       pushToDict(f, `${numberIndex}_proceeds`, totals.Proceeds);
       pushToDict(f, `${numberIndex}_cost`, totals.Cost);
-      if (!numberIndex.includes('a') && !numberIndex.includes('b')) {
+      if (!numberIndex.includes('a')) {  // lines 1a and 8a have no adjustment column
         pushToDict(f, `${numberIndex}_adjustments`, totals.Adjustment);
       }
       pushToDict(f, `${numberIndex}_gain`, totals.Gain);
     }
     fillGains('SHORT', 'A', '1a');
+    fillGains('SHORT', 'A_adjusted', '1b');
     fillGains('SHORT', 'B', '2');
     fillGains('SHORT', 'C', '3');
     fillGains('LONG', 'D', '8a');
+    fillGains('LONG', 'D_adjusted', '8b');
     fillGains('LONG', 'E', '9');
     fillGains('LONG', 'F', '10');
 
@@ -1128,6 +1204,8 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
       pushToDict(f, `${lineKey}_value`, amount);
       amtAdjustmentsTotal += amount;
     }
+    // Line 2b: the taxable state refund (Schedule 1 line 1) isn't AMT income
+    if (stateRefundTaxable > 0) f['2b_value'] = (f['2b_value'] || 0) - rounded(stateRefundTaxable);
     if ('2i_value' in f) {
       summaryInfo[`${k_6251} 2i Incentive stock options (ISO spread)`] = f['2i_value'];
     }
@@ -1186,14 +1264,14 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
         }
         const capGains = qdiv + sdGain;
         const ordinary = Math.max(0, amtTaxable - capGains);
-        const zeroCeiling = config.qualified_div_0pct;
-        const line18 = Math.min(amtTaxable, zeroCeiling);
-        const atZero = line18 - Math.min(ordinary, line18);
-        const line21 = Math.min(amtTaxable, capGains);
-        const line25 = Math.min(amtTaxable, config.qualified_div_20pct);
-        const line27 = Math.max(0, line25 - (ordinary + atZero));
-        const atFifteen = Math.min(line21 - atZero, line27);
-        const atTwenty = line21 - atZero - atFifteen;
+        // lines 20 and 27: ordinary income as figured for the regular tax, not for the AMT
+        const regularOrdinary = (worksheets[w_qualified_dividends_and_capital_gains] as number[])[5];
+        const line21 = Math.max(0, config.qualified_div_0pct - regularOrdinary);
+        const line22 = Math.min(amtTaxable, capGains);
+        const atZero = Math.min(line21, line22);  // line 23
+        const line29 = Math.max(0, config.qualified_div_20pct - (line21 + regularOrdinary));
+        const atFifteen = Math.min(line22 - atZero, line29);  // line 30
+        const atTwenty = line22 - atZero - atFifteen;
         const preferential = atFifteen * 0.15 + atTwenty * 0.20 + amt2628(ordinary);
         pushToDict(f, '7_value', Math.min(preferential, amt2628(amtTaxable)));
       } else {
@@ -1385,9 +1463,14 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
     form(k_8949);
 
     function* yieldTrades(longShort: string, formCode: string) {
+      // covered trades (A, D) go straight to Schedule D lines 1a/8a, except those with an adjustment
+      const baseCode = formCode.split('_')[0];
       for (const entry of entries1099) {
         for (const trade of entry['Trades'] || []) {
-          if (trade['LongShort'].includes(longShort) && formCode === trade['FormCode']) yield trade;
+          if (!trade['LongShort'].includes(longShort) || baseCode !== trade['FormCode']) continue;
+          if (['A', 'D'].includes(baseCode)
+            && (tradeAdjustment(trade).amount !== 0) !== formCode.endsWith('_adjusted')) continue;
+          yield trade;
         }
       }
       // 1256 contracts go directly to Schedule D lines 4/11, not through 8949
@@ -1405,7 +1488,7 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
       return page;
     };
 
-    for (const code of ['A', 'B', 'C', 'D', 'E', 'F']) {
+    for (const code of ['A', 'A_adjusted', 'B', 'C', 'D', 'D_adjusted', 'E', 'F']) {
       const shortTrades = yieldTrades('SHORT', code);
       const longTrades = yieldTrades('LONG', code);
       while (true) {
@@ -1433,11 +1516,10 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
           pushToDict(page, `${row}_proceeds`, proceeds);
           const cost = trade['Cost'];
           pushToDict(page, `${row}_cost`, cost);
-          let adjustment = 0;
-          if ('WashSaleValue' in trade) {
-            adjustment = trade['WashSaleValue'];
+          const { code: adjustmentCode, amount: adjustment } = tradeAdjustment(trade);
+          if ('WashSaleValue' in trade || adjustment !== 0) {
             pushToDict(page, `${row}_adjustment`, adjustment);
-            page[`${row}_code`] = trade['WashSaleCode'];
+            page[`${row}_code`] = adjustmentCode;
           }
           const gain = bankersRound(proceeds) - bankersRound(cost) + bankersRound(adjustment);
           pushToDict(page, `${row}_gain`, gain);
@@ -1458,8 +1540,9 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
         totals.Gain += sumGain;
       }
 
-      fillTrades('SHORT', `short_${code.toLowerCase()}`, 'I');
-      fillTrades('LONG', `long_${code.toLowerCase()}`, 'II');
+      const box = code.split('_')[0].toLowerCase();
+      fillTrades('SHORT', `short_${box}`, 'I');
+      fillTrades('LONG', `long_${box}`, 'II');
       return ['A', 'D'].includes(code) ? null : { ...page };
     }
 
@@ -1527,6 +1610,14 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
     pushSum(f, '8', ['1', '2', '3', '4_c', '5_d', '6', '7']);
 
     // Part II - Investment Expenses
+    // Line 9b: state and local income tax allocable to NII: the part deducted on Schedule A (after the SALT cap)
+    // times NII / AGI. Sales tax and the foreign tax credit don't qualify.
+    const scheduleA = existing(k_1040sa);
+    const agi = f1040['11'] || 0;
+    if ((scheduleA['5_a'] || 0) > 0 && !d['deduct_sales_tax'] && (f['8'] || 0) > 0 && agi > 0) {
+      const incomeTaxDeducted = (scheduleA['5_e'] || 0) * scheduleA['5_a'] / scheduleA['5_d'];
+      pushToDict(f, '9_b', incomeTaxDeducted * Math.min(1, f['8'] / agi));
+    }
     pushSum(f, '9_d', ['9_a', '9_b', '9_c']);
     pushToDict(f, '11', Math.max(0, (f['8'] || 0) - (f['9_d'] || 0) - (f['10'] || 0)));
     summaryInfo[`${k_8960} 8 Net investment income`] = f['8'] || 0;
@@ -1728,11 +1819,14 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
         summaryInfo[`${k_it201} 29 Pension and annuity income exclusion`] = rounded(pensionExclusion);
       }
     }
+    // line 4: taxable state refund, subtracted again on line 25
+    pushToDict(f, '4', stateRefundTaxable);
+    pushToDict(f, '25', stateRefundTaxable);
     pushToDict(f, '14', unemployment);
-    // line 16: other income = federal Schedule 1 additional income (1040 line 8) not reported on line 14,
+    // line 16: other income = federal Schedule 1 additional income (1040 line 8) not reported on lines 4 and 14,
     // e.g. taxable HSA
-    pushToDict(f, '16', (f1040['8'] || 0) - unemployment);
-    pushSum(f, '17', ['1', '2', '3', '7', '9', '10', '14', '16']);
+    pushToDict(f, '16', (f1040['8'] || 0) - unemployment - rounded(stateRefundTaxable));
+    pushSum(f, '17', ['1', '2', '3', '4', '7', '9', '10', '14', '16']);
     // line 18: total federal adjustments to income (1040 line 10), e.g. HSA deduction
     pushToDict(f, '18', f1040['10'] || 0);
     pushToDict(f, '19', (f['17'] || 0) - (f['18'] || 0));
@@ -1838,12 +1932,13 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
     const it201 = existing(k_it201);
 
     // medical and dental
+    pushToDict(f, '1', d['medical_expenses'] || 0);
     pushToDict(f, '2', it201['19'] || 0);
     pushToDict(f, '3', (f['2'] || 0) * 0.10);
     pushToDict(f, '4', Math.max(0, (f['1'] || 0) - (f['3'] || 0)));
 
     // taxes (NY has no SALT cap)
-    pushToDict(f, '5', stateTax + localTax);
+    pushToDict(f, '5', stateLocalIncomeTaxPaid);
     // line 6: real estate taxes (same as federal Sch A line 5c)
     pushToDict(f, '6', otherEntries.reduce((total, line) => total + (line['PropertyTax'] || 0), 0));
     // line 7: personal property taxes (co-op state taxes)
@@ -2000,6 +2095,38 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
   buildForm1040();
   buildFormIT201();
 
+  /** Form 2210 Part I: whether an underpayment penalty can apply. The penalty itself isn't computed: it depends on
+   * the payment dates and quarterly interest rates, and the IRS figures it when Form 1040 line 38 is left blank. */
+  function checkRequiredAnnualPayment() {
+    const f1040 = existing(k_1040);
+    const currentTax = (f1040['24'] || 0) - (f1040['28'] || 0);  // line 4: total tax minus refundable credits
+    const withholding = (f1040['25_d'] || 0) + (f1040['31'] || 0);  // line 6
+    if (currentTax - withholding < 1_000) return;  // line 7
+    let required = 0.90 * currentTax;  // line 5
+    if (priorYear?.total_tax !== undefined) {
+      if (priorYear.adjusted_gross_income === undefined) {
+        throw new Error("Last year's total tax needs last year's AGI too (Prior Year Carryover)");
+      }
+      const highIncome = priorYear.adjusted_gross_income
+        > (filingStatus === 'married_filing_separately' ? 75_000 : 150_000);
+      required = Math.min(required, priorYear.total_tax * (highIncome ? 1.10 : 1.00));  // lines 8, 9
+    }
+    if (withholding >= required) return;
+    const estimatedPayments = f1040['26'] || 0;
+    worksheets[w_required_annual_payment] = {
+      '4_current_tax': rounded(currentTax),
+      '6_withholding': rounded(withholding),
+      '9_required_annual_payment': rounded(required),
+      estimated_payments: estimatedPayments,
+    };
+    const shortfall = required - withholding - estimatedPayments;
+    summaryInfo[`${w_required_annual_payment} 9 Required annual payment (Form 2210)`] = rounded(required);
+    if (shortfall > 0) {
+      summaryInfo[`${w_required_annual_payment} Short of the required payment, penalty possible`] = rounded(shortfall);
+    }
+  }
+  checkRequiredAnnualPayment();
+
   // Foreign tax credit carryforward (Form 1116 Schedule B remaining buckets)
   const foreignTaxCarryforward = Math.max(
     0, bankersRound(remainingFtcCarryovers.reduce((total, b) => total + b.Amount, 0)),
@@ -2011,6 +2138,13 @@ export function fillTaxes(d: D, yearConfig: TaxConfig): FillTaxesResult {
     schedule_d_net_long_term: existing(k_1040sd)['15'] || 0,
     schedule_d_loss_deduction: existing(k_1040sd)['21'] || 0,
     foreign_tax_credit_carryforward: foreignTaxCarryforward,
+    // next year's Form 2210 line 8 and state refund worksheet
+    adjusted_gross_income: existing(k_1040)['11'] || 0,
+    total_tax: existing(k_1040)['24'] || 0,
+    itemized_deductions: existing(k_1040sa)['17'] || 0,  // 0 with the standard deduction
+    standard_deduction: standardDeduction,
+    salt_paid: existing(k_1040sa)['5_d'] || 0,
+    salt_deduction: existing(k_1040sa)['5_e'] || 0,
   };
   if (remainingFtcCarryovers.length > 0) {
     carryover['foreign_tax_carryovers'] = remainingFtcCarryovers;

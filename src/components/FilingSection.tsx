@@ -13,7 +13,7 @@ import type { FilingStatus, TaxYear } from '../computation/config';
 
 export default function FilingSection() {
   const {
-    year, filing_status: filingStatus, birth_date: birthDate, spouse, dependents,
+    year, filing_status: filingStatus, birth_date: birthDate, blind, spouse, dependents,
     occupation, phone, email, routing_number: routingNumber, account_number: accountNumber, checking,
   } = useTaxStore((s) => s.input);
   const { setField, updateSpouse, addDependent, updateDependent, removeDependent } = useTaxStore();
@@ -55,11 +55,21 @@ export default function FilingSection() {
             <TextField
               label="Your birth date" type="date" size="small" fullWidth value={birthDate}
               onChange={(e) => setField('birth_date', e.target.value)}
-              title="Optional: senior deduction (65+) & NY pension exclusion (59½+)"
+              title="Optional: 65+ standard deduction and senior deduction, NY pension exclusion (59½+)"
               slotProps={{ inputLabel: { shrink: true } }}
             />
           </Grid>
         </Grid>
+        <FormControlLabel
+          control={<Checkbox size="small" checked={blind} onChange={(e) => setField('blind', e.target.checked)} />}
+          label="You are blind"
+        />
+        {marriedFilingJointly && (
+          <FormControlLabel
+            control={<Checkbox size="small" checked={spouse.blind} onChange={(e) => updateSpouse({ blind: e.target.checked })} />}
+            label="Spouse is blind"
+          />
+        )}
         {PROVISIONAL_YEARS.includes(year) && (
           <Alert severity="warning" sx={{ mt: 0.75 }}>
             {year} is provisional: federal (Rev. Proc. 2025-32), NYS/NYC tax rates (IT-2105-I 2026), and NY itemized

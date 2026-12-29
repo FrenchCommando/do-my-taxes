@@ -19,7 +19,7 @@ export default function Section1099G() {
     <Accordion defaultExpanded={entries.length > 0}>
       <AccordionSummary expandIcon={<ExpandMoreIcon />}>
         <Typography variant="h6" sx={{ opacity: entries.length > 0 ? 1 : 0.5 }}>
-          1099-G Unemployment ({entries.length})
+          1099-G Unemployment &amp; State Refund ({entries.length})
         </Typography>
       </AccordionSummary>
       <AccordionDetails>
@@ -36,11 +36,17 @@ export default function Section1099G() {
               </FormControl>
             )}
             <NumberField label="B1 Unemployment" value={entry.Unemployment} onChange={(v) => update1099G(entry.id, { Unemployment: v })} sx={{ width: 130 }} />
+            <NumberField label="B2 State Refund" value={entry.StateRefund} onChange={(v) => update1099G(entry.id, { StateRefund: v })} sx={{ width: 125 }} />
             <NumberField label="B4 Fed Tax" value={entry.Federal_tax} onChange={(v) => update1099G(entry.id, { Federal_tax: v })} sx={{ width: 115 }} />
             <NumberField label="B11 State Tax" value={entry.State_tax} onChange={(v) => update1099G(entry.id, { State_tax: v })} sx={{ width: 115 }} />
             <IconButton onClick={() => remove1099G(entry.id)} color="error" size="small"><DeleteIcon fontSize="small" /></IconButton>
           </Box>
         ))}
+        {entries.some((entry) => entry.StateRefund !== 0) && (
+          <Typography variant="caption" color="text.secondary" sx={{ mb: 0.75, display: 'block' }}>
+            A state refund also needs last year&apos;s deductions, in Prior Year Carryover.
+          </Typography>
+        )}
         <Button startIcon={<AddIcon />} onClick={add1099G} variant="outlined" size="small">
           Add 1099-G
         </Button>

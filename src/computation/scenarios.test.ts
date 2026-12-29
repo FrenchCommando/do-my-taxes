@@ -30,6 +30,20 @@ function readJson(path: string) {
   return JSON.parse(readFileSync(path, 'utf-8'));
 }
 
+/** Form fields that matter: blank, zero and unchecked are the same on paper. Rounded to the cent, a checked box is 1
+ * (as Python writes it). The taxpayer's SSN is left out: the Python test loader overrides it. */
+function comparable(value: unknown): unknown {
+  if (value === true) return 1;
+  if (typeof value === 'number') return Math.round(value * 100) / 100;
+  if (Array.isArray(value)) return value.map(comparable);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value)
+      .filter(([key, each]) => !['ssn', 'self_ssn', 'I_ssn', 'II_ssn'].includes(key) && each !== 0 && each !== false && each !== '' && each !== null && each !== undefined)
+      .map(([key, each]) => [key, comparable(each)]));
+  }
+  return value;
+}
+
 for (const year of TAX_YEARS) {
   const yearDir = join(SCENARIOS_DIR, year);
   const scenarioNames = readdirSync(yearDir, { withFileTypes: true })
@@ -55,6 +69,11 @@ for (const year of TAX_YEARS) {
         }
         // no extra summary lines either
         expect(Object.keys(summaryInfo).sort()).toEqual(Object.keys(expectedSummary).sort());
+      });
+
+      it(`${name} — form fields match`, () => {
+        const { formsState } = compute();
+        expect(comparable(formsState)).toEqual(comparable(readJson(join(dir, 'data.json'))));
       });
 
       it(`${name} — carryover matches`, () => {

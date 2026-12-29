@@ -1,7 +1,7 @@
 import {
   Accordion, AccordionSummary, AccordionDetails,
   Typography, Button, TextField, Grid, IconButton, Box,
-  FormControl, InputLabel, Select, MenuItem,
+  FormControl, InputLabel, Select, MenuItem, FormControlLabel, Checkbox,
 } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -127,6 +127,21 @@ export default function Section1099() {
                     <Grid size={{ xs: 12, sm: 2 }}>
                       <NumberField label="Wash Sale" value={trade.WashSaleValue} onChange={(v) => updateTrade(entry.id, ti, { WashSaleValue: v })} fullWidth />
                     </Grid>
+                    <Grid size={{ xs: 6, sm: 4 }}>
+                      <NumberField
+                        label="Taxed as pay (ESPP)" value={trade.OrdinaryIncome ?? 0}
+                        onChange={(v) => updateTrade(entry.id, ti, { OrdinaryIncome: v })}
+                        title="Part of the sale taxed as pay and not included in Cost (Form 3922)" fullWidth
+                      />
+                    </Grid>
+                    {(trade.OrdinaryIncome ?? 0) !== 0 && (
+                      <Grid size={{ xs: 6, sm: 8 }}>
+                        <FormControlLabel
+                          control={<Checkbox size="small" checked={trade.OrdinaryIncomeOnW2 ?? false} onChange={(e) => updateTrade(entry.id, ti, { OrdinaryIncomeOnW2: e.target.checked })} />}
+                          label="Already on a W-2 (box 1)"
+                        />
+                      </Grid>
+                    )}
                   </Grid>
                 </Box>
               ))}

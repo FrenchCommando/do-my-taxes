@@ -1,6 +1,6 @@
 # Do My Taxes
 
-Browser-based US tax form filler for **2025 and 2026, single or married filing jointly**. Enter your financial data, compute your taxes, and download filled IRS PDF forms — all client-side, nothing leaves your browser.
+Browser-based US tax form filler for **2025 and 2026** (single, married filing jointly or separately, head of household). Enter your financial data, compute your taxes, and download filled IRS PDF forms — all client-side, nothing leaves your browser.
 
 https://frenchcommando.github.io/do-my-taxes/
 
@@ -11,7 +11,7 @@ https://frenchcommando.github.io/do-my-taxes/
 3. Review the summary (income, deductions, tax, refund/owed, NY state/city taxes) and marginal tax rates
 4. Download filled PDF forms (1040, Schedules 1/1-A/2/3/A/B/D, Forms 8949, 6251, 6781, 1116, 8889, 8959, 8960, NY IT-201, IT-196) and/or JSON output
 
-**2026 is provisional**: the federal numbers are final (Rev. Proc. 2025-32 and the OBBBA changes), but the 2026 IRS forms are not published yet, so 2026 has no PDF download (JSON only), and NY / NYC use the 2025 tax tables as placeholders.
+**2026 is provisional**: the federal numbers (Rev. Proc. 2025-32 and the OBBBA changes) and the NY / NYC tax rates are final, but some 2026 forms are not published yet, so 2026 has no PDF download (JSON only).
 
 ## Privacy
 
@@ -38,19 +38,19 @@ This tool is not tax advice. Results may contain errors. Consult a qualified tax
 The page opens pre-filled with sample data. Edit or clear each section as needed.
 
 ### Filing
-Tax year (2025, or 2026 provisional), filing status (single or married filing jointly), birth dates (for the Schedule 1-A senior deduction). For married filing jointly: spouse name, SSN, occupation.
+Tax year (2025, or 2026 provisional), filing status, birth dates and blindness (for the larger standard deduction at 65+ or if blind, the Schedule 1-A senior deduction and the NY pension exclusion), dependents. For married filing jointly: spouse name, SSN, occupation.
 
 ### W-2 Wage Statements
 Employer info, wages, federal/state/local tax withheld, Social Security and Medicare wages and taxes. When married filing jointly, each W-2 is marked as yours or your spouse's (excess Social Security withholding is figured per person).
 
 ### 1099 Income
-Interest, dividends (ordinary and qualified), foreign tax paid, capital gain distributions, Section 1256 contracts (realized/unrealized), other income. Each 1099 has a collapsible **Trades** sub-section for Form 8949 entries (description, shares, dates, proceeds, cost, wash sale, short/long term, form code A-F).
+Interest, dividends (ordinary and qualified), foreign tax paid, capital gain distributions, Section 1256 contracts (realized/unrealized), other income. Each 1099 has a collapsible **Trades** sub-section for Form 8949 entries (description, shares, dates, proceeds, cost, wash sale, short/long term, form code A-F). For ESPP shares, enter the part of the sale taxed as pay (from Form 3922): it goes on Form 1040 line 1h, unless a W-2 already reports it, and is added to your cost on Form 8949 so it isn't taxed twice.
 
 ### 1099-R Retirement Distributions
-Gross distribution (box 1), taxable amount (box 2a, used as reported), withholding (boxes 4, 14, 17), distribution code (box 7) and the IRA/SEP/SIMPLE box. 401(k) distributions and in-plan Roth conversions go on Form 1040 lines 5a/5b, IRA distributions on 4a/4b; codes G and H check the rollover box. Form 8606 (IRA basis) is not computed.
+Gross distribution (box 1), taxable amount (box 2a, used as reported), withholding (boxes 4, 14, 17), distribution code (box 7) and the IRA/SEP/SIMPLE box. 401(k) distributions and in-plan Roth conversions go on Form 1040 lines 5a/5b, IRA distributions on 4a/4b; codes G and H check the rollover box. Form 8606 (IRA basis, pro-rata Roth conversions) is computed for the JSON output, but has no PDF.
 
-### 1099-G Unemployment
-Unemployment compensation (box 1) and federal/state tax withheld (boxes 4, 11). Flows to Schedule 1 line 7 and NY IT-201 line 14.
+### 1099-G Unemployment and State Refund
+Unemployment compensation (box 1), state tax refund (box 2) and federal/state tax withheld (boxes 4, 11). Unemployment flows to Schedule 1 line 7 and NY IT-201 line 14. A refund is taxable only up to the benefit last year's deduction gave you, so it needs last year's deductions (Prior Year Carryover section).
 
 ### 1098 Mortgage
 Lender info, principal balance, and individual mortgage payments (date, interest amount, principal amount). Mortgage interest is prorated if the balance exceeds $750k (federal) or $1M (NY).
@@ -62,16 +62,16 @@ Self-only or family coverage, your and your employer's contributions, distributi
 Qualified tips, qualified overtime, and up to two vehicle loans (2025-2028 deductions, with their income phaseouts).
 
 ### Estimated Tax Payments
-Federal and state estimated payments with dates and amounts.
+Federal and state estimated payments with dates and amounts. State payments are deducted in the year they are paid. Last year's state tax paid this year (January payment, balance due with the return) has its own list: it is deducted, but isn't a payment of this year's tax.
 
 ### Charitable Contributions
 Cash contributions (entity name and amount). Flows to Schedule A line 11. From 2026, non-itemizers also deduct up to $1,000 ($2,000 MFJ) of cash gifts, except gifts to donor-advised funds (checkbox).
 
 ### Other
-Property tax, co-op state taxes, days in NYC. Property tax flows to SALT deduction.
+Property tax, co-op state taxes, days in NYC, medical expenses, AMT adjustments. Property tax flows to SALT deduction.
 
 ### Prior Year Carryover (optional)
-Only needed if you had capital losses or excess foreign tax credit from the prior year. Accepts values from last year's `carryover.json` output.
+Needed if you had capital losses, excess foreign tax credit, IRA basis or unused charitable gifts last year, or received a state refund. Last year's total tax and AGI are used to check for an underpayment penalty (Form 2210; the penalty amount is not computed). Accepts values from last year's `carryover.json` output.
 
 ## Output
 
@@ -87,7 +87,7 @@ Shows the marginal tax rate on your next dollar for each income category (W2 wag
 - **data.json** — Every field of every computed form (the full `forms_state`). This is what gets mapped onto the PDF annotations.
 - **summary.json** — Key figures with human-readable labels.
 - **worksheet.json** — Intermediate worksheet computations (SALT, mortgage interest, qualified dividends, capital loss carryover, etc.).
-- **carryover.json** — Values to carry forward to next year (taxable income, Schedule D net short/long-term, loss deduction, foreign tax credit carryforward).
+- **carryover.json** — Values to carry forward to next year (taxable income, Schedule D net short/long-term, loss deduction, foreign tax credit carryforward, AGI, total tax, deductions).
 - **marginal_rates.json** — Marginal rates with segment breakpoints for every income category.
 
 ## How to file
@@ -104,8 +104,8 @@ Shows the marginal tax rate on your next dollar for each income category (W2 wag
 
 The tax engine is a TypeScript port of [taxes1040](https://github.com/FrenchCommando/taxes1040), which has battle-tested computation for 2018-2026. Currently supports:
 
-- Federal Form 1040 (single or married filing jointly, no dependents), including IRA / pension distributions (1099-R, lines 4-5)
-- Schedule 1 (unemployment compensation, HSA)
+- Federal Form 1040 (single, married filing jointly or separately, head of household, dependents), including IRA / pension distributions (1099-R, lines 4-5)
+- Schedule 1 (unemployment compensation, taxable state refund, HSA)
 - Schedule 1-A (tips, overtime, car loan interest, senior deduction)
 - Schedule 3 (foreign tax credit, excess Social Security withholding)
 - Schedule A (itemized deductions with SALT worksheet — $40k cap with phaseout; 2026: 0.5% AGI charitable floor and the 2/37 limitation for the 37% bracket)

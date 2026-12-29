@@ -62,6 +62,44 @@ describe('compute taxes', () => {
     expect(computeAllWithRates(input).result.summaryInfo['Federal/f1040 9 Total income']).toBe(single as number + 50_000);
   });
 
+  it('state payments are deducted the year they are paid, with either date format', () => {
+    const input = createDefaultInput();
+    const scheduleA = () => computeAllWithRates(input).result.formsState['Federal/f1040sa'] as Record<string, number>;
+    input.EstimatedIncomeTax.State = [];
+    const withheld = scheduleA()['5_a'];
+    input.EstimatedIncomeTax.State = [
+      { Date: '2025-10-07', Amount: 1_000 }, { Date: '2025/12/30', Amount: 200 }, { Date: '2026-01-15', Amount: 5_000 },
+    ];
+    input.PriorYearStateTaxPaid = [{ Date: '2025-01-15', Amount: 30 }];
+    expect(scheduleA()['5_a']).toBe(withheld + 1_230);
+  });
+
+  it('a state refund asks for last year\'s deductions, and is not taxed after a standard deduction', () => {
+    const input = createDefaultInput();
+    input['1099G'] = [{ id: 'g', Payer: 'NYS', Owner: 'self', Unemployment: 0, StateRefund: 500, Federal_tax: 0, State_tax: 0 }];
+    expect(() => computeAllWithRates(input)).toThrow('itemized_deductions');
+    input.prior_year = {
+      taxable_income: 0, schedule_d_net_short_term: 0, schedule_d_net_long_term: 0, schedule_d_loss_deduction: 0,
+      itemized_deductions: 0, standard_deduction: 0, salt_paid: 0, salt_deduction: 0,
+    };
+    expect(computeAllWithRates(input).result.formsState['Federal/f1040s1']).toBeUndefined();
+  });
+
+  it('fields entered in the UI reach the computation (blind, medical, ESPP)', () => {
+    const input = { ...emptyInput(), blind: true, medical_expenses: 40_000 };
+    input.W2 = [{ ...createDefaultInput().W2[0], Wages: 100_000 }];
+    expect((computeAllWithRates(input).result.formsState['Federal/f1040sa'] as Record<string, number>)['4']).toBe(32_500);
+    input.medical_expenses = 0;
+    input['1099'] = createDefaultInput()['1099'].slice(1, 2);
+    input['1099'][0].Trades[1].OrdinaryIncome = 700;
+    const { formsState } = computeAllWithRates(input).result;
+    const f1040 = formsState['Federal/f1040'] as Record<string, unknown>;
+    expect(f1040['12_e']).toBe(17_750);
+    expect(f1040['12_d_you_blind']).toBe(true);
+    expect(f1040['1_h_amount']).toBe(700);
+    expect((formsState['Federal/f1040sd'] as Record<string, number>)['8b_adjustments']).toBe(-700);
+  });
+
   it('empty input (no W2, no income) produces no NaN', () => {
     const input = emptyInput();
     const { result, marginalRates } = computeAllWithRates(input);
@@ -169,7 +207,7 @@ describe('compute taxes', () => {
   });
 });
 
-describe('marginal rate segments', () => {
+describe('marginal rate segments', { timeout: 60_000 }, () => {
   const wageSegments = (input: TaxInput) => computeAllWithRates(input).marginalRates.marginal_rates['W2 Wages'].segments;
   const knotAt = (input: TaxInput, position: number) => wageSegments(input).find(segment => segment.to === position)?.next_knot;
 
@@ -197,9 +235,9 @@ describe('marginal rate segments', () => {
     const input = normalizeInput({ ...raw, year: '2026' });
     const segments = wageSegments(input);
     expect(segments.length).toBeLessThan(40);
-    expect(segments.some(segment => segment.next_knot?.startsWith('stepped phaseout: 115 steps of +$35 every $1,000'))).toBe(true);
+    expect(segments.some(segment => segment.next_knot?.startsWith('stepped phaseout: 113 steps of +$35 every $1,000'))).toBe(true);
     // the $32 Schedule 1-A step and the $63 NYC fixed school credit (income over $250,000) a dollar apart
     expect(knotAt(input, 69_500)).toBe('NYC fixed school credit ends (income $250,000); cliff: tax +$95');
     expect(segments.every(segment => segment.next_knot !== 'rate change')).toBe(true);
-  }, 60_000);  // ~7 s: every step of every staircase is a knot to locate
+  });  // ~7 s: every step of every staircase is a knot to locate
 });

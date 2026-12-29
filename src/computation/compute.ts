@@ -35,12 +35,14 @@ export function buildInputDict(input: TaxInput): Record<string, unknown> {
     filing_status: input.filing_status,
     ...(marriedFilingJointly ? { spouse } : {}),
     ...(input.birth_date ? { birth_date: input.birth_date } : {}),
+    blind: input.blind,
     W2: w2,
     '1099': e1099,
     '1098': e1098,
     '1099R': e1099R,
     '1099G': e1099G,
     EstimatedIncomeTax: input.EstimatedIncomeTax,
+    PriorYearStateTaxPaid: input.PriorYearStateTaxPaid,
     Charitable: charitable,
     ...(input.charitable_carryover ? { charitable_carryover: input.charitable_carryover } : {}),
     Other: other,
@@ -76,7 +78,7 @@ export function buildInputDict(input: TaxInput): Record<string, unknown> {
     ...(input.ira_prior_basis ? { ira_prior_basis: input.ira_prior_basis } : {}),
     ...(input.ira_year_end_value ? { ira_year_end_value: input.ira_year_end_value } : {}),
     amt_adjustments: input.amt_adjustments,
-    medical_expenses: 0,
+    medical_expenses: input.medical_expenses,
     prior_year: input.prior_year || undefined,
   };
 }

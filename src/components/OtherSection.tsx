@@ -9,9 +9,9 @@ import { useTaxStore } from '../store/taxStore';
 import NumberField from './NumberField';
 
 export default function OtherSection() {
-  const { Other, amt_adjustments: amt } = useTaxStore((s) => s.input);
-  const { addOther, updateOther, removeOther, updateAmtAdjustments } = useTaxStore();
-  const hasAny = Other.length > 0 || amt.iso_spread !== 0 || amt.private_activity_bond_interest !== 0 || amt.other !== 0;
+  const { Other, medical_expenses: medicalExpenses, amt_adjustments: amt } = useTaxStore((s) => s.input);
+  const { addOther, updateOther, removeOther, updateAmtAdjustments, setField } = useTaxStore();
+  const hasAny = Other.length > 0 || medicalExpenses !== 0 || amt.iso_spread !== 0 || amt.private_activity_bond_interest !== 0 || amt.other !== 0;
 
   return (
     <Accordion defaultExpanded={hasAny}>
@@ -40,6 +40,12 @@ export default function OtherSection() {
         <Button startIcon={<AddIcon />} onClick={addOther} variant="outlined" size="small">
           Add Entry
         </Button>
+        <Box sx={{ mt: 1 }}>
+          <NumberField
+            label="Medical & Dental Expenses" value={medicalExpenses} onChange={(v) => setField('medical_expenses', v)}
+            helperText="Not reimbursed. Deductible above 7.5% of AGI (10% for NY)." sx={{ width: { xs: '100%', sm: 320 } }}
+          />
+        </Box>
         <Typography variant="caption" color="text.secondary" sx={{ mt: 1, mb: 0.5, display: 'block' }}>
           Form 6251 — AMT Preference Items / Adjustments (optional)
         </Typography>

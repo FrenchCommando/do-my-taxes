@@ -43,6 +43,8 @@ export interface Trade {
   WashSaleValue: number;
   LongShort: 'SHORT' | 'LONG';
   FormCode: 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
+  OrdinaryIncome?: number; // part of the sale taxed as pay and missing from Cost (ESPP discount, Form 3922)
+  OrdinaryIncomeOnW2?: boolean; // already in W-2 box 1, so not repeated on 1040 line 1h
 }
 
 export interface Entry1099 {
@@ -78,12 +80,13 @@ export interface Entry1099R {
   Local_tax: number; // box 17
 }
 
-/** Form 1099-G (unemployment compensation). */
+/** Form 1099-G (unemployment compensation, state tax refund). */
 export interface Entry1099G {
   id: string; // UI-only
   Payer: string;
   Owner: W2Owner;
   Unemployment: number; // box 1
+  StateRefund: number; // box 2
   Federal_tax: number; // box 4
   State_tax: number; // box 11
 }
@@ -150,7 +153,8 @@ export interface Spouse {
   ssn: string;
   occupation: string;
   presidential_election: boolean;
-  birth_date: string; // YYYY-MM-DD, for the Schedule 1-A senior deduction
+  birth_date: string; // YYYY-MM-DD, for the 65+ deductions
+  blind: boolean; // additional standard deduction
 }
 
 export interface OtherEntry {
@@ -168,6 +172,14 @@ export interface PriorYear {
   foreign_tax_credit_carryforward?: number;
   ira_basis?: number;
   charitable_carryover?: number;
+  // Form 2210: 100% / 110% of last year's tax
+  adjusted_gross_income?: number;
+  total_tax?: number;
+  // how much of a state refund is taxable; itemized_deductions is 0 with the standard deduction
+  itemized_deductions?: number;
+  standard_deduction?: number;
+  salt_paid?: number; // Schedule A line 5d
+  salt_deduction?: number; // Schedule A line 5e
 }
 
 export type HsaCoverage = 'self' | 'family';
@@ -176,13 +188,16 @@ export interface TaxInput {
   year: TaxYear;
   filing_status: FilingStatus;
   spouse: Spouse; // used when filing_status is married_filing_jointly
-  birth_date: string; // YYYY-MM-DD, for the Schedule 1-A senior deduction
+  birth_date: string; // YYYY-MM-DD, for the 65+ deductions
+  blind: boolean; // additional standard deduction
   W2: W2Entry[];
   '1099': Entry1099[];
   '1098': Entry1098[];
   '1099R': Entry1099R[];
   '1099G': Entry1099G[];
   EstimatedIncomeTax: EstimatedIncomeTax;
+  PriorYearStateTaxPaid: EstimatedPayment[]; // last year's NY tax paid this year: deductible, not a payment of this year's tax
+  medical_expenses: number; // Schedule A line 1, IT-196 line 1
   Charitable: CharitableContribution[];
   Other: OtherEntry[];
   // Personal / form-filling info
@@ -224,7 +239,7 @@ export interface TaxInput {
 export function createEmptySpouse(): Spouse {
   return {
     first_name: '', initial: '', last_name: '', ssn: '', occupation: '',
-    presidential_election: false, birth_date: '',
+    presidential_election: false, birth_date: '', blind: false,
   };
 }
 
@@ -244,6 +259,9 @@ export const DEFAULT_OPTIONAL_INPUT = {
   year: '2025' as TaxYear,
   filing_status: 'single' as FilingStatus,
   birth_date: '',
+  blind: false,
+  PriorYearStateTaxPaid: [] as EstimatedPayment[],
+  medical_expenses: 0,
   health_savings_account_coverage: 'self' as HsaCoverage,
   health_savings_account_qualified_medical_expenses: null,
   health_savings_account_distribution_exception: false,
@@ -311,7 +329,7 @@ export function createEmpty1099R(): Entry1099R {
 }
 
 export function createEmpty1099G(): Entry1099G {
-  return { id: crypto.randomUUID(), Payer: '', Owner: 'self', Unemployment: 0, Federal_tax: 0, State_tax: 0 };
+  return { id: crypto.randomUUID(), Payer: '', Owner: 'self', Unemployment: 0, StateRefund: 0, Federal_tax: 0, State_tax: 0 };
 }
 
 export function createEmptyCharitable(): CharitableContribution {
